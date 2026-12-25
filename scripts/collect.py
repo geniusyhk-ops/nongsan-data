@@ -70,6 +70,11 @@ def dump(path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":"), sort_keys=True), encoding="utf-8")
 
+def write_dates():
+    """화면이 최근 영업일을 찾도록 저장된 날짜 목록을 만든다"""
+    days = sorted(p.stem for p in (DATA / "daily").glob("*.json"))
+    dump(DATA / "dates.json", days)
+
 def merge(path, day, rec):
     cur = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"days": {}}
     cur["days"][day] = rec
@@ -106,6 +111,7 @@ def run_day(day):
     for item, rec in agg.items():
         merge(DATA / "items" / f"{item}.json", day, {n: rec[n] for n in ("u", "q", "a", "hi", "lo", "m", "g")})
         merge(DATA / "detail" / item / f"{day[:7]}.json", day, {n: rec[n] for n in ("z", "p", "c")})
+    write_dates()
     status.update({"ok": True, "items": len(agg)})
     dump(DATA / "status_last_run.json", status)
     prev = DATA / "status.json"
