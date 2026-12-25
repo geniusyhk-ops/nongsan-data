@@ -934,7 +934,7 @@ function plot() {
           cy = y(r.p);
         return (
           `<circle cx="${cx}" cy="${cy}" r="2.6" fill="${color}"/>` +
-          (before && shift(pts[j - 1].d, 1) === pts[j].d
+          (before
             ? `<line x1="${x(pts[j - 1].d)}" y1="${y(before.p)}" x2="${cx}" y2="${cy}" stroke="${color}" stroke-width="2.6" stroke-dasharray="${arr === pts ? "none" : "5 4"}"/>`
             : "")
         );
