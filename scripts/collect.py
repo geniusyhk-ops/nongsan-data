@@ -5,7 +5,7 @@
 - data/detail/<품목>/<YYYY-MM>.json : 크기·산지(시·도)·법인 나눔 (비교 화면용, 월별로 쪼갬)
 - data/status.json       : 마지막 수집 결과 (갱신일 표시와 실패 점검용)
 수량 = unit_tot_qty(단위 합계), 가격 = 총금액 ÷ 수량 (가중평균). 품목의 단위가 여럿이면 금액이 가장 큰 단위만 센다."""
-import json, sys, time, datetime, collections, urllib.error
+import json, sys, time, datetime, collections, http.client
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_catalog as bc   # 키 읽기, call(), MARKETS 재사용
@@ -14,14 +14,16 @@ DATA = Path(__file__).resolve().parent.parent / "data"
 KST = datetime.timezone(datetime.timedelta(hours=9))
 SEL = ("whsl_mrkt_cd,gds_lclsf_cd,gds_mclsf_cd,corp_nm,grd_nm,sz_nm,plor_nm,unit_nm,unit_qty,unit_tot_qty,totprc,hgprc,lwprc")
 
-def call_retry(params, tries=4):
+def call_retry(params, tries=6):
+    # GitHub 서버(해외)에서는 API가 연결을 자주 끊어서(RemoteDisconnected) 길게 기다리며 다시 시도한다
     for i in range(tries):
         try:
+            time.sleep(0.2)                          # 호출 사이 간격
             return bc.call(params)
-        except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as e:
+        except (OSError, http.client.HTTPException, KeyError, ValueError):   # URLError·시간초과·연결끊김 포함
             if i == tries - 1:
                 raise
-            time.sleep(3 * (i + 1))
+            time.sleep(min(60, 5 * 2 ** i))
 
 def fetch_market(day, cd):
     rows, page = [], 1
