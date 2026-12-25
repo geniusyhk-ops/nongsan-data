@@ -535,15 +535,18 @@ async function loadDetail(item, state, token) {
         },
       ];
     });
+  const chartSeries = valid.flatMap((d) => { const v = value(d); return v?.[0] > 0 ? [{ d, u: unit, q: v[0], a: v[1], p: v[1] / v[0] }] : []; });
   const records = series.filter((r) => r.d >= start && r.d <= stop);
   const pts = records.filter((r) => r.p != null);
   const issues = records.filter((r) => r.issue);
   const missing = [...failed].sort().join(", ");
   const partial = valid.some((d) => failed.has(d.slice(0, 7)));
+  const aliases = { "경남": "경상남도", "경북": "경상북도" };
   function aggregate(f) {
     const map = new Map();
     for (const d of valid)
-      for (const [k, [q, a]] of Object.entries(source(d, f))) {
+      for (const [raw, [q, a]] of Object.entries(source(d, f))) {
+        const k = f === "p" ? (aliases[raw] || raw) : raw;
         const r = map.get(k) || {
           invalid: false,
           k,
@@ -586,6 +589,7 @@ async function loadDetail(item, state, token) {
     field,
     name,
     series: series.filter((r) => r.p != null),
+    chartSeries,
     records,
     pts,
     issues,
@@ -895,7 +899,7 @@ async function render() {
 function plot() {
   const el = $("#big") || $("#plot");
   if (!el || !chart) return;
-  const { pts, unit, series } = chart,
+  const { pts, unit, series, chartSeries = pts } = chart,
     w = el.clientWidth,
     h = $("#big") ? 420 : A ? 172 : innerHeight < 850 ? 174 : 248;
   if (!pts.length || !w) return;
@@ -906,10 +910,10 @@ function plot() {
   const old =
     series[0]?.d > shift(pts.at(-1).d, -360)
       ? []
-      : pts.map((r) =>
+      : chartSeries.map((r) =>
           [0, -1, 1, -2, 2, -3, 3]
             .map((k) =>
-              series.find(
+              chartSeries.find(
                 (v) =>
                   v.d === shift(+r.d.slice(0, 4) - 1 + r.d.slice(4), k - 0),
               ),
