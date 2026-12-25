@@ -84,6 +84,8 @@ def main():
     results = [run_day(d) for d in days]
     sys.exit(0 if all(results) else 1)
 
+MIN_ROWS = 1000   # 평일은 1만 줄이 넘는다. 이보다 적으면 휴장일에 낀 몇 건으로 보고 저장하지 않는다
+
 def run_day(day):
     rows, empty, failed = [], [], []
     for cd in bc.MARKETS:
@@ -97,7 +99,7 @@ def run_day(day):
               "run_at": datetime.datetime.now(KST).strftime("%Y-%m-%d %H:%M")}
     if failed:                                       # 일부만 받은 날은 저장하지 않고 실패로 끝낸다 (다음 실행에서 다시 받음)
         status["ok"] = False; dump(DATA / "status_last_run.json", status); return False
-    if not rows:                                     # 휴장일
+    if len(rows) < MIN_ROWS:                         # 휴장일
         status["ok"] = True; status["closed"] = True; dump(DATA / "status_last_run.json", status); print("휴장일로 보고 저장 안 함"); return True
     agg = aggregate(rows)
     dump(DATA / "daily" / f"{day}.json", {k: {n: v[n] for n in ("u", "q", "a", "hi", "lo")} for k, v in agg.items()})
