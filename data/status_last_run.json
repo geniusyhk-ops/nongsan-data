@@ -1,1 +1,1 @@
-{"date":"2026-12-24","empty_markets":["350402"],"failed_markets":[],"items":264,"ok":true,"rows":15392,"run_at":"2026-12-25 09:06"}
+{"date":"2026-12-24","empty_markets":["350402"],"failed_markets":["220001","230001"],"ok":false,"rows":12756,"run_at":"2026-12-25 09:15"}
