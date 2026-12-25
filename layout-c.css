@@ -1,0 +1,59 @@
+:root {
+  --brand: #146444;
+  --bg: #fafbf8;
+}
+.wrap,
+main,
+#short,
+#cats {
+  max-width: 1480px;
+}
+.wrap {
+  padding: 14px 0 4px;
+  gap: 6px;
+}
+form {
+  width: 55%;
+  margin-right: 15%;
+}
+#nav {
+  flex-basis: 100%;
+  border-top: 1px solid var(--line);
+}
+#short {
+  padding: 10px 0;
+  color: var(--muted);
+}
+#short button {
+  background: var(--soft);
+  margin-right: 6px;
+}
+#cats {
+  margin: 0 auto 18px;
+  gap: 12px;
+}
+#cats button.active {
+  background: var(--brand);
+  color: white;
+  border-radius: 7px;
+}
+#cats button.active small {
+  color: white;
+}
+.strip {
+  padding: 22px 0;
+}
+.strip strong {
+  font-size: 1.6rem;
+}
+td {
+  height: 54px;
+}
+main > button {
+  justify-self: start;
+}
+@media (max-width: 1150px) {
+  form {
+    margin: 0;
+  }
+}

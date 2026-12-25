@@ -1,0 +1,88 @@
+:root {
+  --brand: #075b58;
+  --bg: #edf3f4;
+}
+header {
+  background: #103e40;
+  color: white;
+}
+header h1,
+#nav small,
+#nav button:first-child,
+#nav button:hover {
+  color: white;
+}
+form {
+  color: #152923;
+  border-color: white;
+}
+#nav button:hover {
+  text-decoration: underline;
+}
+#panel {
+  display: contents;
+}
+#compare {
+  grid-row: 5;
+}
+.metrics > div {
+  padding-left: 20px;
+  border-left: 3px solid #b6d8d2;
+}
+.metrics > div:first-child {
+  border-color: var(--brand);
+}
+.metrics strong {
+  font-size: 1.8rem;
+}
+.graphs {
+  align-items: stretch;
+}
+.graphs section {
+  border: 0;
+}
+.strip {
+  grid-row: 3;
+}
+#table {
+  grid-row: 4;
+}
+#panel > aside {
+  grid-row: 6;
+}
+#panel > section:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+#panel > section:first-child > .line {
+  display: contents;
+}
+#panel > section:first-child > .line div {
+  order: 3;
+  margin-left: auto;
+}
+.filters {
+  margin: 0;
+}
+.metrics {
+  order: 4;
+  width: 100%;
+  margin: 0;
+}
+.metrics > div:nth-child(2) strong {
+  display: inline;
+  margin-right: 12px;
+}
+@media (max-height: 850px) {
+  .bar {
+    min-height: 38px;
+  }
+  #panel > section:first-child {
+    padding: 12px 20px;
+  }
+  .metrics {
+    padding-top: 10px;
+  }
+}

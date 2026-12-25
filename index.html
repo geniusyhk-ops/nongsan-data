@@ -1,153 +1,51 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ko">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>농수산물 시세·출하량</title>
-<meta name="description" content="전국 공영도매시장 정산 데이터로 보는 농수산물 가격과 출하량 흐름">
-<link rel="stylesheet" href="style.css">
-</head>
-<body>
-<a class="skip" href="#today">본문 바로가기</a>
-<div class="strip"><div class="wrap">
-  <span id="upd">불러오는 중…</span>
-  <span>출처: 한국농수산식품유통공사 · 축산물품질평가원</span>
-  <a href="#about">계산 기준·자료 안내</a>
-</div></div>
-
-<header class="top"><div class="wrap">
-  <div class="row1">
-    <h1><a href="#">농수산물 시세·출하량</a></h1>
-    <div class="util">
-      <div class="fs" role="group" aria-label="화면 설정">
-        <button type="button" class="ghost sm" id="btnVivid" aria-pressed="false">선명한 화면</button>
-        <button type="button" class="ghost sm" id="fsDown" aria-label="글자 작게">가-</button>
-        <button type="button" class="ghost sm" id="fsUp" aria-label="글자 크게">가+</button>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="전국 공영도매시장 농수산물 정산 시세와 출하량을 품목, 시장, 기간별로 비교하고 CSV로 저장하세요."><title>농수산물 시세·출하량</title
+  ><link rel="stylesheet" href="style.css?v=20261225" />
+  <body>
+    <script>
+      const requestedView = new URLSearchParams(location.search).get("view");
+      let preferredView;
+      try { preferredView = localStorage.getItem("nongsan.site.layout") } catch {}
+      const viewId = [requestedView, preferredView].find(x => ["a","b","c"].includes(x)) || "a";
+      document.body.id = viewId;
+      const theme = document.createElement("link");
+      theme.rel="stylesheet";
+      theme.href="layout-"+viewId+".css?v=20261225";
+      document.head.append(theme);
+    </script>
+    <header>
+      <div class="wrap">
+        <h1>농수산물 시세·출하량</h1>
+        <form>
+          <input
+            id="q"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="suggest"
+            aria-label="품목 검색"
+            placeholder="품목 또는 품종 검색  예) 딸기"
+            autocomplete="off"
+          /><button type="button" data-act="clear" aria-label="검색어 삭제">
+            ×</button
+          ><button>검색</button>
+          <div id="suggest" hidden></div>
+        </form>
+        <select aria-label="화면 구성" id="view" data-key="view">
+          <option value="a">시세판형</option>
+          <option value="b">분석형</option>
+          <option value="c">검색형</option>
+        </select>
+        <nav aria-label="주요 메뉴" id="nav"></nav>
       </div>
-      <form class="search" id="srch" role="search" onsubmit="return false">
-        <label class="sr" for="q">품목 검색</label>
-        <input id="q" list="qlist" placeholder="품목 이름 (예: 딸기)" autocomplete="off">
-        <datalist id="qlist"></datalist>
-        <button type="submit" class="solid sm">검색</button>
-      </form>
-    </div>
-  </div>
-  <nav class="gnb" aria-label="주 메뉴">
-    <a href="#today">오늘의 시세</a>
-    <a href="#detail">품목 상세</a>
-    <a href="#about">데이터·출처</a>
-  </nav>
-  <p class="hint" id="qmsg" aria-live="polite"></p>
-</div></header>
-
-<main class="wrap">
-  <nav class="tabs" id="chips" aria-label="분류 선택"></nav>
-  <div class="card notice" id="empty" hidden></div>
-
-  <div id="board">
-    <section class="kpis" id="kpis" aria-label="오늘의 요약"></section>
-
-    <section class="card" id="today" aria-labelledby="tblTitle">
-      <div class="head">
-        <div><h2 id="tblTitle">오늘의 시세</h2><p class="hint" id="tblSub"></p></div>
-        <div class="cnt"><p class="hint" id="tblCount" aria-live="polite"></p>
-          <label class="sz">표시 개수<select id="selSize"><option value="10">10개</option><option value="30" selected>30개</option><option value="50">50개</option><option value="0">전체</option></select></label></div>
-      </div>
-      <div class="tblwrap">
-        <table id="tbl">
-          <thead><tr>
-            <th scope="col">품목</th>
-            <th scope="col" class="num sortable" data-k="p" aria-sort="none"><button type="button">평균가</button></th>
-            <th scope="col" class="num sortable" data-k="c" aria-sort="none"><button type="button">전일비</button></th>
-            <th scope="col" class="num sortable" data-k="w" aria-sort="none"><button type="button">1주 전 대비</button></th>
-            <th scope="col" class="num sortable" data-k="q" aria-sort="none"><button type="button">출하량</button></th>
-            <th scope="col" class="num sortable" data-k="a" aria-sort="none"><button type="button">금액</button></th>
-          </tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-      <nav class="pager" id="pgT" aria-label="오늘의 시세 쪽 이동"></nav>
-    </section>
-
-    <section class="card" id="detail" aria-labelledby="dtTitle">
-      <div class="head"><h2 id="dtTitle">품목 상세</h2></div>
-      <form class="filters" id="filters" onsubmit="return false">
-        <label class="f-item">품목<select id="selItem"></select></label>
-        <label>시장<select id="selMk"></select></label>
-        <label>기간
-          <select id="selPd">
-            <option value="30">최근 1개월</option>
-            <option value="90">최근 3개월</option>
-            <option value="365">최근 1년</option>
-            <option value="all" selected>전체</option>
-          </select>
-        </label>
-      </form>
-      <div class="applied">
-        <p id="applied" aria-live="polite"></p>
-        <button type="button" id="btnReset" class="ghost sm">조건 초기화</button>
-      </div>
-
-      <div class="kpis four" id="sum" aria-live="polite"></div>
-
-      <div class="yoy">
-        <label class="chk"><input type="checkbox" id="chkYoy"> 작년과 겹쳐 보기</label>
-        <span class="hint" id="yoyNote"></span>
-      </div>
-      <div id="chart" class="chart"></div>
-      <p class="basis" id="basis"></p>
-
-      <div class="head">
-        <h3>일별 값</h3>
-        <button type="button" id="btnCsv" class="solid">CSV로 내려받기</button>
-      </div>
-      <div class="tblwrap">
-        <table id="dtbl">
-          <thead><tr>
-            <th scope="col">날짜</th><th scope="col" class="num">평균가</th><th scope="col" class="num">최고가</th>
-            <th scope="col" class="num">최저가</th><th scope="col" class="num">출하량</th>
-            <th scope="col" class="num">금액</th><th scope="col" class="num">전일비</th>
-          </tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-      <nav class="pager" id="pgD" aria-label="일별 값 쪽 이동"></nav>
-      <p class="hint" id="csvNote"></p>
-
-      <div class="head"><h3>비교</h3><p class="hint" id="cmpNote"></p></div>
-      <div class="tabs sub" id="cmpTabs" role="tablist" aria-label="비교 기준">
-        <button type="button" role="tab" data-c="mk" aria-selected="true">시장별</button>
-        <button type="button" role="tab" data-c="g" aria-selected="false">등급별</button>
-      </div>
-      <div class="tblwrap">
-        <table id="ctbl">
-          <thead><tr><th scope="col" id="cmpTh">시장</th><th scope="col" class="num">평균가</th><th scope="col" class="num">출하량</th><th scope="col" class="num">금액</th><th scope="col" class="num">금액 비중</th></tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-      <nav class="pager" id="pgC" aria-label="비교 쪽 이동"></nav>
-    </section>
-  </div>
-</main>
-
-<footer><div class="wrap">
-  <div class="fgrp">
-    <p class="fname">농수산물 시세·출하량</p>
-    <p>전국 공영도매시장 정산 자료로 만든 가격·출하량 조회 사이트입니다. 문의: 이 저장소의 이슈(Issues) 게시판</p>
-    <p class="flinks"><a href="#today">오늘의 시세</a><a href="#detail">품목 상세</a><a href="#about">데이터·출처</a><a href="#">맨 위로</a></p>
-  </div>
-  <p class="fpol"><a href="#privacy"><b>개인정보 처리방침</b></a><a href="#about">계산 기준·자료 안내</a></p>
-  <div id="about">
-    <h2>데이터·출처</h2>
-    <ul>
-      <li><b>출처</b> 한국농수산식품유통공사 전국 공영도매시장 정산정보(공공데이터포털). 축산 자료는 축산물품질평가원 자료로 준비 중입니다.</li>
-      <li><b>계산 기준</b> 평균가는 정산 총금액을 총 수량으로 나눈 가중평균입니다. 품목마다 가장 거래가 많은 단위(kg·개·속·단)만 모아 계산하며, 등급·크기·포장이 섞여 있어 상품 하나의 가격과 다를 수 있습니다.</li>
-      <li><b>갱신</b> 매일 새벽에 어제·그제 자료를 갱신합니다. 일부 날짜는 원본 자료가 적게 들어 있어 값이 낮게 나올 수 있고, 휴장일은 빠져 있습니다. 작년 비교는 작년 자료가 채워지는 대로 켜집니다.</li>
-      <li id="privacy"><b>개인정보 처리방침</b> 이 사이트는 로그인·회원가입·추적 쿠키가 없고 방문자의 개인정보를 수집하지 않습니다.</li>
-    </ul>
-  </div>
-  <p class="copy">© 농수산물 시세·출하량. 자료의 저작권은 각 출처 기관에 있습니다.</p>
-</div></footer>
-<script src="app.js"></script>
-</body>
+    </header>
+    <div id="short" role="region" aria-label="품목 바로가기"></div>
+    <nav id="cats" aria-label="품목 분류"></nav>
+    <main>정산 자료를 불러오는 중입니다…</main>
+    <dialog aria-label="조회 도구" id="dlg"></dialog>
+    <div role="status" id="toast"></div>
+    <script src="quotes.js?v=20261225"></script>
+    <script src="app.js?v=20261225"></script>
+  </body>
 </html>

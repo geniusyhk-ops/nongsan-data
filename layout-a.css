@@ -1,0 +1,71 @@
+.split {
+  grid-template-columns: minmax(0, 1.96fr) minmax(420px, 1fr);
+  gap: 12px;
+}
+.split .graphs {
+  grid-template-columns: 1fr;
+}
+.split .metrics {
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.split .metrics strong {
+  font-size: 1.24rem;
+}
+.split .pad {
+  padding: 12px 15px;
+}
+.split #panel {
+  gap: 12px;
+}
+.split #table {
+  position: sticky;
+  top: 125px;
+}
+.split #board td {
+  height: 46px;
+  padding: 0 8px;
+}
+.split #board th {
+  padding: 0 8px;
+}
+.split #compare td {
+  padding: 0 7px;
+}
+.split .grid {
+  max-height: 68vh;
+}
+.strip {
+  border-top: 3px solid var(--brand);
+}
+@media (max-width: 1180px) {
+  .split {
+    grid-template-columns: 1fr;
+  }
+  .split #table {
+    position: static;
+  }
+  .split #panel {
+    grid-row: 2;
+  }
+}
+
+main.expanded #panel {
+  grid-row: 2;
+}
+main.expanded #table {
+  grid-row: 3;
+}
+main.expanded .graphs {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 1180px) {
+  [data-act="expand"] {
+    display: none;
+  }
+}
+@media (min-width: 1181px) {
+  .split .filters [data-act="expand"] {
+    padding-inline: 8px;
+  }
+}
