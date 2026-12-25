@@ -1,0 +1,40 @@
+name: 수집
+
+on:
+  schedule:
+    - cron: "0 19 * * *"        # 한국 시간 매일 새벽 4시 (UTC 19시)
+  workflow_dispatch:
+    inputs:
+      dates:
+        description: "받을 날짜들 (YYYY-MM-DD, 띄어쓰기로 여러 개). 비우면 어제·그제"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: 정산정보 수집
+        env:
+          DATAGO_KEY: ${{ secrets.DATAGO_KEY }}
+          DATES: ${{ inputs.dates }}
+        run: python3 scripts/collect.py $DATES
+      - name: 결과 저장
+        if: always()                 # 하루만 성공해도 그 결과는 남긴다
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet && exit 0
+          git commit -m "데이터 갱신 $(TZ=Asia/Seoul date +%F)"
+          git pull --rebase -q
+          git push -q
