@@ -36,9 +36,19 @@ class Live(unittest.TestCase):
         def fetch(d, m, p):
             if m == "210001": raise st.ApiError("HTTP 500")
             return (3, [row(p * 10 + i, m=m) for i in range(2 if p == 1 else 1)]) if m == "110001" else (0, [])
-        got, miss, _ = live.collect(D, fetch); self.assertEqual((len(got["110001"]), miss), (3, ["210001"]))
+        got, miss, _ = live.collect(D, fetch, lambda s: None); self.assertEqual((len(got["110001"]), miss), (3, ["210001"]))
+    def test_each_page_gets_its_own_retries(self):
+        bad, waits = {(p, t) for p in (1, 2, 3) for t in range(3)}, []; seen = {}
+        def fetch(d, m, p):
+            if m != "110001": return 0, []
+            t = seen[p] = seen.get(p, -1) + 1
+            if (p, t) in bad: raise st.ApiError("TimeoutError")
+            return 3, [row(p)]
+        got, miss, calls = live.collect(D, fetch, waits.append); self.assertEqual((len(got["110001"]), miss, waits), (3, [], [5, 10, 20] * 3))
+    def test_time_limit_keeps_what_was_received(self):
+        t = iter([0] + [i * 600 for i in range(99)]); got, miss, calls = live.collect(D, lambda d, m, p: (1, [row(m=m)]), clock=lambda: next(t)); self.assertEqual((len(got), calls, len(miss)), (2, 2, len(st.MARKETS) - 2))
     def test_all_down_publishes_nothing(self):
         def fetch(d, m, p): raise st.ApiError("HTTP 500")
-        with mock.patch.dict("os.environ", {"DATA_URL": "x"}), mock.patch.object(live, "read", lambda b, k: {"day": "2026-12-25", "release": "r"} if k == "current.json" else None), mock.patch.object(st, "now", lambda: datetime.datetime(2026, 12, 26, 7, tzinfo=st.KST)): self.assertEqual(live.run(None, fetch), 1)
+        with mock.patch.dict("os.environ", {"DATA_URL": "x"}), mock.patch.object(live, "read", lambda b, k: {"day": "2026-12-25", "release": "r"} if k == "current.json" else None), mock.patch.object(st, "now", lambda: datetime.datetime(2026, 12, 26, 7, tzinfo=st.KST)): self.assertEqual(live.run(None, fetch, lambda s: None), 1)
 
 if __name__ == "__main__": unittest.main()
