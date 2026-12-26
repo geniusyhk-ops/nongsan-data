@@ -1,0 +1,23 @@
+# 공개된 자료를 이용자와 같은 길로 읽어 30시간 넘게 갱신이 없으면 이슈로 알린다. 수집 작업이 아예 시작되지 않은 경우까지 잡는다
+name: 갱신 감시
+on:
+  schedule:
+    - cron: "23 4 * * *"        # 13:23
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  watch:
+    if: vars.ORIGIN_STORAGE_READY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.14" }
+      - run: python scripts/cloud.py health
+        env: { DATA_URL: "${{ vars.DATA_URL }}", PYTHONUTF8: "1" }
+      - if: always()
+        env: { GH_TOKEN: "${{ github.token }}", TITLE: 시세 갱신 멈춤, STATE: "${{ job.status }}" }
+        run: bash ops/notify.sh

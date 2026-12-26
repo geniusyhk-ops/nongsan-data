@@ -2,11 +2,19 @@ name: 수집
 
 on:
   schedule:
-    - cron: "0 19 * * *"        # 한국 시간 매일 새벽 4시 (UTC 19시)
+    - cron: "17 19 * * *"       # 한국 시간 매일 새벽 4시 17분 (UTC 19시 17분). 정각은 GitHub가 혼잡해 늦거나 빠질 수 있다
   workflow_dispatch:
     inputs:
       dates:
-        description: "받을 날짜들 (YYYY-MM-DD, 띄어쓰기로 여러 개). 비우면 어제·그제"
+        description: "받을 날짜들 (YYYY-MM-DD, 띄어쓰기로 여러 개). 비우면 최근 7일, 일요일은 30일"
+        required: false
+        default: ""
+      approve:
+        description: "격리된 날짜 하나를 승인할 때만: 날짜 (다시 받아 격리본과 같을 때만 반영)"
+        required: false
+        default: ""
+      reason:
+        description: "승인 이유"
         required: false
         default: ""
 
@@ -20,17 +28,21 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120       # 일요일 30일치 재확인까지
     steps:
       - uses: actions/checkout@v4
       - name: 정산정보 수집
         env:
           DATAGO_KEY: ${{ secrets.DATAGO_KEY }}
           DATES: ${{ inputs.dates }}
-        run: python3 scripts/collect.py $DATES
+          APPROVE: ${{ inputs.approve }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          if [ -n "$APPROVE" ]; then python3 scripts/collect.py --approve "$APPROVE" "$REASON"; else python3 scripts/collect.py $DATES; fi
       - name: 결과 저장
         if: always()                 # 하루만 성공해도 그 결과는 남긴다
         run: |
+          python3 scripts/collect.py --recover      # 저장 도중 끊겼으면 끝까지 마치거나 버린다. 절반만 바뀐 자료를 올리지 않는다
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data

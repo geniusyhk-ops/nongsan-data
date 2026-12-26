@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>농산물 정밀 시세 조회</title>
+<meta name="description" content="전국 공영도매시장 경매 자료로 품종·등급·크기·포장까지 같은 조건의 시세를 비교하고, 내 낙찰가가 어느 정도인지 확인하세요.">
+<link rel="canonical" href="./"><link rel="preload" href="data/index.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="../fonts/ui.css"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">본문으로 바로 가기</a>
+<header><div class="wrap">
+  <a class="brand" href="./">농산물 정밀 시세</a>
+  <form id="find" role="search"><input id="q" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hits" aria-label="품목 또는 품종 검색" placeholder="품목·품종 검색  예) 설향, ㅅㅎ" autocomplete="off"><div id="hits" role="listbox" hidden></div></form>
+  <nav aria-label="주요 메뉴"><span id="hot"></span><a class="old" href="../">기존 시세판</a></nav>
+</div></header>
+<main id="main" class="wrap">
+  <section id="filters" aria-label="조회 조건"></section>
+  <div id="notice" role="status"></div>
+  <div id="top"><section id="sum" aria-label="핵심 시세"><p class="wait">자료를 불러오는 중입니다…</p></section><section id="trend" aria-label="가격과 거래량 추이"></section></div>
+  <div id="tabs" role="tablist" aria-label="분석"></div>
+  <section id="tab" role="tabpanel"></section>
+  <section id="basis" aria-label="자료 기준과 출처"></section>
+</main>
+<div id="pop" hidden></div><div id="tip" hidden></div><div id="toast" role="status" aria-live="polite"></div>
+<noscript>이 화면은 자바스크립트가 필요합니다.</noscript>
+<script src="calc.js"></script><script src="app.js"></script>
+</body>
+</html>

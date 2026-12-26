@@ -1,0 +1,53 @@
+# 경매원천을 받아 검증하고 화면 자료까지 공개한다. 컴퓨터가 꺼져 있어도 돈다. 하는 일은 모두 scripts/cloud.py에 있다.
+# 저장소 변수 ORIGIN_STORAGE_READY가 true가 되기 전에는 아무것도 하지 않는다. 준비 순서는 research/phase8.5-development/16_MANUAL_ACTIONS_REQUIRED.md
+# 필요한 Secrets: DATAGO_KEY R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY    필요한 Variables: ORIGIN_STORAGE_READY R2_PRIVATE_BUCKET R2_PUBLIC_BUCKET DATA_URL
+name: 경매원천 수집과 공개
+on:
+  schedule:                     # 원천은 매일 한국 시간 0시 50분~1시 50분에 고쳐진다(2026-12 실측). 정각은 GitHub가 혼잡해 피한다
+    - cron: "47 17 * * *"       # 02:47 본 수집
+    - cron: "37 21 * * *"       # 06:37 앞에서 못 받은 것만. 04:17에 받은 정산자료도 함께 공개
+    - cron: "37 2 * * *"        # 11:37 한 번 더. 이미 다 받았으면 API를 부르지 않는다
+  workflow_dispatch:
+    inputs:
+      command: { description: "할 일", type: choice, options: [run, releases, rollback], default: run }
+      arg: { description: "run: 다시 볼 날 수(비우면 자동)   rollback: 판 이름(비우면 바로 앞 판)", required: false, default: "" }
+permissions:
+  contents: read
+  issues: write                 # 실패를 이슈로 알린다
+concurrency:
+  group: origin
+  cancel-in-progress: false
+jobs:
+  origin:
+    if: vars.ORIGIN_STORAGE_READY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DATAGO_KEY: ${{ secrets.DATAGO_KEY }}
+      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_PRIVATE_BUCKET: ${{ vars.R2_PRIVATE_BUCKET }}
+      R2_PUBLIC_BUCKET: ${{ vars.R2_PUBLIC_BUCKET }}
+      DATA_URL: ${{ vars.DATA_URL }}
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: main }     # 정산정보 수집(04:17)이 방금 올린 것까지
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.14" }
+      - name: 실행
+        env:
+          COMMAND: ${{ inputs.command || 'run' }}
+          ARG: ${{ inputs.arg }}
+        run: |
+          export NONGSAN_STORAGE="$RUNNER_TEMP/storage" NONGSAN_PUBLIC="$RUNNER_TEMP/public"
+          if [ "$COMMAND" = run ] && [ -n "$ARG" ]; then python scripts/cloud.py run --days "$ARG"
+          else python scripts/cloud.py "$COMMAND" ${ARG:+"$ARG"}; fi
+      - name: 알림
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: 경매원천 수집 실패
+          STATE: ${{ job.status }}
+        run: bash ops/notify.sh

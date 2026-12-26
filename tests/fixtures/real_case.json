@@ -1,0 +1,17 @@
+{
+ "about": "농가가 확인해 준 실제 거래 한 건(2026-12-11, 서울가락 농협가락(공), 딸기 설향). 이름·원표번호·산지는 없고 id·sheet는 지어낸 번호다. decoy가 붙은 줄은 지어낸 거래다.",
+ "first": "[Web발신]\n홍길동님 12/11\n설향\n특 8 28,000원\n특 1 20,000원\n특 40 14,000원\n[가락공판장]",
+ "final": "[Web발신]\n홍길동님 12/11\n설향\n특 8 30,000원\n특 1 20,000원\n특 40 14,000원\n[가락공판장]",
+ "confirmed": {"kg": [2, 2, 1], "boxes": 49, "totalKg": 58, "firstAmount": 804000, "finalAmount": 820000},
+ "trades": [
+  {"id":"r1","sheet":"R","variety":"설향","grade":"특","gradeCode":"11","size":"35내","sizeCode":"153","pack":"상자","wt":2,"qty":8,"price":30000,"first":28000,"trade":"경매","area":"","ship":"계통출하"},
+  {"id":"r2","sheet":"R","variety":"설향","grade":"특","gradeCode":"11","size":"35내","sizeCode":"153","pack":"상자","wt":2,"qty":1,"price":20000,"first":20000,"trade":"경매","area":"","ship":"계통출하"},
+  {"id":"r3","sheet":"R","variety":"설향","grade":"특","gradeCode":"11","size":"35내","sizeCode":"153","pack":"상자","wt":2,"qty":1,"price":20000,"first":20000,"trade":"경매","area":"","ship":"계통출하"},
+  {"id":"r4","sheet":"R","variety":"설향","grade":"특","gradeCode":"11","size":"35내","sizeCode":"153","pack":"상자","wt":2,"qty":1,"price":20000,"first":20000,"trade":"경매","area":"","ship":"계통출하"},
+  {"id":"r5","sheet":"R","variety":"설향","grade":"특","gradeCode":"11","size":"45내","sizeCode":"154","pack":"P-BOX","wt":1,"qty":40,"price":14000,"first":14000,"trade":"경매","area":"","ship":"계통출하"},
+  {"id":"r6","sheet":"R","variety":"설향","grade":"특","gradeCode":"11","size":"45내","sizeCode":"154","pack":"P-BOX","wt":1,"qty":40,"price":14000,"first":14000,"trade":"경매","area":"","ship":"계통출하"},
+  {"id":"d1","decoy":true,"sheet":"D1","variety":"설향","grade":"특","gradeCode":"11","size":"35내","sizeCode":"153","pack":"상자","wt":2,"qty":8,"price":30000,"first":30000,"trade":"경매","area":"","ship":"개별"},
+  {"id":"d2","decoy":true,"sheet":"D2","variety":"설향","grade":"특","gradeCode":"11","size":"","sizeCode":"","pack":"상자","wt":0.5,"qty":40,"price":14000,"first":14000,"trade":"경매","area":"","ship":"계통출하"},
+  {"id":"d3","decoy":true,"sheet":"D1","variety":"금실","grade":"특","gradeCode":"11","size":"35내","sizeCode":"153","pack":"상자","wt":2,"qty":1,"price":20000,"first":20000,"trade":"경매","area":"","ship":"개별"}
+ ]
+}

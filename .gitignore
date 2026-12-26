@@ -2,3 +2,13 @@
 .env
 datago_key*
 __pycache__/
+
+# 경매원천 원본과 가공 자료 (저장소 밖 ~/nongsan-storage 에 둔다)
+storage/
+*.jsonl.gz
+data/.staging/
+
+# 화면 자료는 비공개·공개 저장소(R2)에 둔다. 배포 묶음과 검토용 압축 파일도 올리지 않는다
+precise/data/
+dist/
+research/*.zip

@@ -5,6 +5,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import collect
 
+def run(day):
+    try:
+        return collect.run_day(day)
+    except (collect.st.RateLimited, collect.st.Fatal) as e:
+        print(e); return False
+
 def main():
     d = datetime.date.fromisoformat(sys.argv[1]); end = datetime.date.fromisoformat(sys.argv[2])
     t0 = time.time(); done = skipped = 0
@@ -12,11 +18,12 @@ def main():
         day = d.isoformat()
         if (collect.DATA / "daily" / f"{day}.json").exists():
             skipped += 1
-        elif not collect.run_day(day):
+        elif not run(day):
             print(f"{day} 실패 — 멈춤 (저장 {done}일, 건너뜀 {skipped}일, {int(time.time()-t0)}초)"); sys.exit(1)
         else:
             done += 1
         d -= datetime.timedelta(days=1)
+    collect.bc.write()
     print(f"끝: 새로 저장 {done}일, 건너뜀 {skipped}일, {int(time.time()-t0)}초")
 
 if __name__ == "__main__":

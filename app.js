@@ -58,6 +58,13 @@ try {
           if (old?.[k]) mem[k] = [...new Set([...mem[k], ...old[k]])];
       }
 } catch {}
+// 예전에 저장한 조건과 공유 주소에 "경남" 같은 별칭이 남아 있어도 같은 산지로 연다
+const region = (x) => {
+  if (x?.part?.startsWith?.("p"))
+    x.part = "p" + Regions.name(x.part.slice(1));
+  return x;
+};
+[...mem.fav, ...mem.saved, mem.last].forEach(region);
 window.addEventListener("storage", (e) => {
   if (e.key === common && e.newValue) {
     try {
@@ -153,11 +160,12 @@ function read() {
       return { ...init };
     if (
       v.id &&
-      !groups.find((g) => g.id === v.cat)?.list.some((i) => i.id === v.id)
+      !groups.find((g) => g.id === v.cat)?.every.some((i) => i.id === v.id)
     )
       return { ...init };
     if (v.part && !["g", "z", "p", "c"].includes(v.part[0])) v.part = "";
     if (v.part) v.mk = "";
+    region(v);
     if (
       !["label", "p", "q", "a", "hi", "lo", "c", "w", "diff"].includes(v.sort)
     )
@@ -230,6 +238,7 @@ function pick(id, search = false) {
     search || C || B,
   );
 }
+const stale = (i) => (i.live ? "" : " · 최근 거래 " + i.last);
 const match = (i, q) =>
   i.label?.includes(q) || i.subs?.some((x) => x.name?.includes(q));
 let idx = -1;
@@ -242,7 +251,8 @@ function suggest() {
     .sort(
       (a, b) =>
         (b.name === q) - (a.name === q) ||
-        Number(b.name?.startsWith(q)) - Number(a.name?.startsWith(q)),
+        Number(b.name?.startsWith(q)) - Number(a.name?.startsWith(q)) ||
+        Number(!stale(b)) - Number(!stale(a)),
     );
   box.hidden = false;
   $("#q").setAttribute("aria-expanded", "true");
@@ -252,7 +262,7 @@ function suggest() {
     : hits
         .map((i) =>
           btn(
-            `<strong>${i.label}</strong> <small>${i.group} · ${i.g} ${esc(i.subs?.find((t) => t.name?.includes(q))?.name || "")} · 품목 전체</small>`,
+            `<strong>${i.label}</strong> <small>${i.group} · ${i.g} ${esc(i.subs?.find((t) => t.name?.includes(q))?.name || "")} · 품목 전체${stale(i)}</small>`,
             "hit",
             i.id,
           ),
@@ -482,7 +492,10 @@ async function loadDetail(item, state, token) {
   const extra = {},
     failed = new Set(),
     needs = (k) => ["p", "z", "c"].includes(k);
-  const source = (d, f) => days[d][f] || extra[d]?.[f] || {};
+  const source = (d, f) => {
+    const record = days[d][f] || extra[d]?.[f] || {};
+    return f === "p" ? Regions.merge(record) : record;
+  };
   const value = (d) =>
     field
       ? source(d, field)[name]
@@ -541,33 +554,10 @@ async function loadDetail(item, state, token) {
   const issues = records.filter((r) => r.issue);
   const missing = [...failed].sort().join(", ");
   const partial = valid.some((d) => failed.has(d.slice(0, 7)));
-  const aliases = {
-    강원: "강원특별자치도",
-    강원도: "강원특별자치도",
-    경기: "경기도",
-    경남: "경상남도",
-    경북: "경상북도",
-    광주: "광주광역시",
-    대구: "대구광역시",
-    대전: "대전광역시",
-    부산: "부산광역시",
-    서울: "서울특별시",
-    세종: "세종특별자치시",
-    울산: "울산광역시",
-    인천: "인천광역시",
-    전남: "전라남도",
-    전북: "전북특별자치도",
-    전라북도: "전북특별자치도",
-    제주: "제주특별자치도",
-    제주도: "제주특별자치도",
-    충남: "충청남도",
-    충북: "충청북도",
-  };
   function aggregate(f) {
     const map = new Map();
     for (const d of valid)
-      for (const [raw, [q, a]] of Object.entries(source(d, f))) {
-        const k = f === "p" ? (aliases[raw] || raw) : raw;
+      for (const [k, [q, a]] of Object.entries(source(d, f))) {
         const r = map.get(k) || {
           invalid: false,
           k,
@@ -652,7 +642,7 @@ async function render() {
           g === current ? "active" : "",
         ),
       )
-      .join("") + `<small>최근 2거래일 기준 · 등락 순위 1천만원 이상</small>`;
+      .join("") + `<small>최근 2거래일 ${groups.reduce((n, g) => n + g.list.length, 0)}개 · 과거 거래 포함 ${items.length}개 검색 가능 · 등락 순위 1천만원 이상</small>`;
   $("#short").innerHTML = B
     ? '<div class="ticker"><small>전국 거래금액 상위</small>' +
       all
@@ -786,7 +776,7 @@ async function render() {
     const filters = `<div class="line"><h2>${star(item.id)} ${item.label}</h2><div>${btn("조건 저장", "save")} ${btn("주소 복사", "share")} ${btn("초기화", "reset")}</div></div>
  <div class="filters">${sel(
    "id",
-   current.list.map((r) => [r.id, r.label]),
+   current.every.map((r) => [r.id, r.label + (r.live ? "" : " · " + r.last.slice(2))]),
    s.id,
  )}${sel("mk", [["", "전국"], ...markets.map((m) => [m.code, m.name])], s.mk)}${sel("pd", periods, s.pd)}${A ? btn(s.expanded ? "시세판 복귀" : "분석 넓게", "expand") : ""}${
    options.length > 1
@@ -797,7 +787,7 @@ async function render() {
        )
      : ""
  }${field ? btn(esc(tabs[field] + " " + name) + " ×", "unpart") : ""}${s.mk ? btn("시장 ×", "nation") : ""}</div>
- <small>${start} ~ ${stop} · 거래 ${records.length}일 / 수집 ${dates.filter((d) => d >= start && d <= stop).length}일 ${start < dates[0] ? "· " + dates[0] + "부터 보유" : ""} ${range.length > valid.length ? "· 다른 단위 " + (range.length - valid.length) + "일 제외" : ""}</small>`;
+ <small>${start} ~ ${stop} · 거래 ${records.length}일 / 수집 ${dates.filter((d) => d >= start && d <= stop).length}일 ${stale(item)} ${start < dates[0] ? "· " + dates[0] + "부터 보유" : ""} ${range.length > valid.length ? "· 다른 단위 " + (range.length - valid.length) + "일 제외" : ""}</small>`;
     const back = (n) =>
       series
         .filter((r) => r.d <= shift(p.d, -n) && r.d >= shift(p.d, -n - 3))
@@ -1282,7 +1272,7 @@ document.onclick = async (e) => {
     case "info":
       return modal(
         "출처와 계산 기준",
-        `<p>한국농수산식품유통공사 · 공영도매시장 정산자료</p><p>오늘 ${new Date().toLocaleDateString("ko")} · 수집 ${dates[0]} ~ ${last} (${dates.length}일)</p><p>평균가 = 정산 총금액 ÷ 총수량. 하루 중 거래금액이 가장 큰 단위만 수집합니다. 단위별로 정렬하며 상세는 선택 기간에서 마지막으로 거래된 단위를 기본으로 하며 단위별로 전환할 수 있습니다.</p><p>전국 표는 기준일 거래분, 분류 수는 최근 두 거래일 합집합입니다. 등락률 순위와 등락률 정렬은 1천만원 이상만 포함합니다.</p><p>상세 직전은 기간 내 직전 거래, 1주·1개월·1년은 7·30·365일 전부터 앞쪽 3일 이내입니다. — 는 비교 불가 또는 미제공입니다. 빈 날짜는 휴장·미수집을 구분할 수 없습니다.</p><p>시장·등급·산지·크기는 별도 집계로 교차 조회할 수 없습니다. 등급 구성이 다르면 가격 비교에 주의하세요. 품종 검색은 상위 품목으로 연결됩니다.</p><p id="privacy">개인정보 처리 안내 · 관심 품목, 최근 검색 및 화면 설정은 이 브라우저에 저장됩니다. 관심 품목 메뉴에서 기록을 지울 수 있습니다.</p>`,
+        `<p>한국농수산식품유통공사 · 공영도매시장 정산자료</p><p>오늘 ${new Date().toLocaleDateString("ko")} · 수집 ${dates[0]} ~ ${last} (${dates.length}일)</p><p>평균가 = 정산 총금액 ÷ 총수량. 하루 중 거래금액이 가장 큰 단위만 수집합니다. 단위별로 정렬하며 상세는 선택 기간에서 마지막으로 거래된 단위를 기본으로 하며 단위별로 전환할 수 있습니다.</p><p>전국 표는 기준일 거래분, 분류 수는 최근 두 거래일 합집합입니다. 그 전에 거래된 품목은 검색과 품목 선택에서 찾을 수 있고 마지막 거래일을 함께 표시합니다. 등락률 순위와 등락률 정렬은 1천만원 이상만 포함합니다.</p><p>상세 직전은 기간 내 직전 거래, 1주·1개월·1년은 7·30·365일 전부터 앞쪽 3일 이내입니다. — 는 비교 불가 또는 미제공입니다. 빈 날짜는 휴장·미수집을 구분할 수 없습니다. 최근 며칠은 늦은 정산으로 값이 바뀔 수 있습니다.</p><p>시장·등급·산지·크기는 별도 집계로 교차 조회할 수 없습니다. 등급 구성이 다르면 가격 비교에 주의하세요. 품종 검색은 상위 품목으로 연결됩니다.</p><p id="privacy">개인정보 처리 안내 · 관심 품목, 최근 검색 및 화면 설정은 이 브라우저에 저장됩니다. 관심 품목 메뉴에서 기록을 지울 수 있습니다.</p>`,
       );
     case "settings":
       return modal(
@@ -1393,11 +1383,12 @@ async function start() {
             w: pct(price, prior(w[i.id])),
             diff: o == null || price == null ? null : price - o,
             issue: r ? Quotes.check(r) : "",
+            live: !!(r || p[i.id]),
           };
         }),
       )
-      .filter((i) => l[i.id] || p[i.id])
-      .sort((x, y) => (y.a || 0) - (x.a || 0));
+      .filter((i) => i.last || i.live) // 배포 직후 예전 catalog가 캐시에 남아도 최근 품목은 보이게
+      .sort((x, y) => (y.a || 0) - (x.a || 0) || (y.last || "").localeCompare(x.last || ""));
     list.forEach(
       (i) =>
         (i.label =
@@ -1406,9 +1397,10 @@ async function start() {
             ? " (" + i.g + ")"
             : "")),
     );
-    return { ...b, list };
+    // list = 최근 2거래일에 거래된 품목(시세표·분류 수), every = 한 번이라도 거래된 품목(검색·상세)
+    return { ...b, every: list, list: list.filter((i) => i.live) };
   });
-  items = groups.flatMap((g) => g.list);
+  items = groups.flatMap((g) => g.every);
   s = read();
   history.replaceState(history.state || {}, "", url({}));
   const q = $("#q"),

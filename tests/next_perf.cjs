@@ -1,0 +1,22 @@
+// next/의 첫 화면·관심 품목·상세 속도를 잰다. 압축해 보내는 서버(ops/serve.py)로 돌려야 전송량이 실제 배포와 비슷하다.
+//   NODE_PATH=... URL=http://127.0.0.1:8765/ node tests/next_perf.cjs [결과.json]
+const { chromium } = require("playwright"), fs = require("node:fs"), ix = JSON.parse(fs.readFileSync(__dirname + "/../precise/data/index.json", "utf8")), home = JSON.parse(fs.readFileSync(__dirname + "/../precise/data/home.json", "utf8")), U = (process.env.URL || "http://127.0.0.1:8765/") + "next/";
+const top = Object.entries(home.items).filter(([, v]) => !v.fish).sort((a, b) => b[1].amount - a[1].amount).map(([i]) => i), favs = (n) => JSON.stringify({ v: 4, favs: top.slice(0, n).map((i) => ({ id: "x" + i, text: ix.items[i].name, s: { item: i, cond: { trade: ["경매"] }, unit: "auto" }, seen: null, cur: null })), recent: [], words: [], marks: [], home: null, last: null, costs: {}, prefs: { trade: "경매" } });
+const NET = { "제한 없음": null, "느린 회선(4Mbps·왕복 100ms·CPU 4배 느림)": { offline: false, latency: 100, downloadThroughput: 5e5, uploadThroughput: 2e5 } }, med = (a) => a.sort((x, y) => x - y)[Math.floor(a.length / 2)];
+(async () => {
+  const b = await chromium.launch({ args: ["--enable-precise-memory-info"] }), out = {};
+  const run = async (net, n, url, done) => {
+    const c = await b.newContext({ viewport: { width: 1366, height: 768 } }); await c.addInitScript((f) => { if (f) localStorage["nongsan.v4"] = f; const p = JSON.parse; window.__parse = 0; Response.prototype.json = async function () { const t = await this.text(), a = performance.now(), o = p(t); window.__parse += performance.now() - a; return o; }; }, n ? favs(n) : "");
+    const p = await c.newPage(), s = await c.newCDPSession(p); await s.send("Network.enable"); if (NET[net]) { await s.send("Network.emulateNetworkConditions", NET[net]); await s.send("Emulation.setCPUThrottlingRate", { rate: 4 }); }
+    let bytes = 0, now = 0, peak = 0; const seen = {}; s.on("Network.loadingFinished", (e) => { bytes += e.encodedDataLength; });
+    p.on("request", (r) => { seen[r.url()] = (seen[r.url()] || 0) + 1; if (r.url().includes("/d/")) peak = Math.max(peak, ++now); }); for (const e of ["requestfinished", "requestfailed"]) p.on(e, (r) => { if (r.url().includes("/d/")) now--; });
+    const t0 = Date.now(); await p.goto(U + url, { waitUntil: "commit" }); await p.waitForSelector("#page table, #sum .big", { timeout: 90000 }); const first = Date.now() - t0; await p.waitForFunction(done, null, { timeout: 180000 }); const all = Date.now() - t0; await p.waitForLoadState("networkidle");
+    const m = await p.evaluate(() => ({ heap: performance.memory.usedJSHeapSize / 1e6, parse: window.__parse })), r = { 첫표: first, 다채움: all, 요청: Object.values(seen).reduce((a, x) => a + x, 0), 일별자료: Object.keys(seen).filter((x) => x.includes("/d/")).length, 전송KB: bytes / 1000, 동시최대: peak, 중복: Object.values(seen).filter((x) => x > 1).length, 파싱: m.parse, 메모리MB: m.heap }; await c.close(); return r;
+  };
+  const full = () => document.body.dataset.ready && !document.querySelector("#favbox")?.innerText.includes("확인 중") && !document.querySelector("#anal .wait");
+  for (const net in NET) for (const [t, n, url, done] of [["첫 방문 홈", 0, "", full], ...[1, 5, 10, 30].map((n) => [`관심 ${n}개 홈`, n, "", full]), ["딸기 상세", 0, "?item=08-04&trade=" + encodeURIComponent("경매"), () => document.querySelector("#plot svg") && !document.querySelector("#sum")?.innerText.includes("불러오는 중") && !document.querySelector("#sum")?.innerText.includes("확인 중")]]) {
+    const R = []; for (let i = 0; i < 3; i++) R.push(await run(net, n, url, done)); const o = Object.fromEntries(Object.keys(R[0]).map((k) => [k, Math.round(med(R.map((r) => r[k])))])); (out[net] ||= {})[t] = o; console.log(net, t, JSON.stringify(o));
+  }
+  const p = await b.newPage(); await p.goto(U + "?item=08-04&trade=" + encodeURIComponent("경매")); await p.waitForLoadState("networkidle"); out.동작 = await p.evaluate(async () => { const T = {}, t = async (k, f) => { const a = performance.now(); await f(); T[k] = Math.round((performance.now() - a) * 10) / 10; }; const q = document.querySelector("#q"); await t("검색 한 글자", () => { q.value = "사과"; suggest(); }); hide(); await t("조건 바꾸기", () => setCond("variety", ["13"])); await t("차트 다시 그리기", () => drawTrend()); await t("농산물 시세 표", () => go({ view: "list", sort: "amount", kind: "farm" })); return T; }); console.log("동작(ms)", JSON.stringify(out.동작));
+  await b.close(); if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify(out, null, 1));
+})().catch((e) => { console.error("실패", e); process.exit(1); });
