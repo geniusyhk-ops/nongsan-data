@@ -39,7 +39,7 @@ let baked = $("#main").dataset.path; const isBaked = () => baked !== undefined &
 async function go(change, how = "push") {
   if (how === "push") history.replaceState({ y: scrollY }, ""); leave.abort(); leave = new AbortController();       // 뒤로 오면 보던 자리로. 떠난 화면이 받던 것은 멈춘다
   const old = S, was = old?.view; if (change.tab === "log" && old?.tab !== "log") logBack = { s: old, y: scrollY }; S = { ...S, ...change }; closePop(); tipOff();
-  if (how) history[how + "State"](null, "", nice(pageURL(S))); drawMenu(); if (!isBaked()) baked = undefined; if (baked === undefined || $("#extra")?.dataset.built !== home.built) $("#extra")?.remove();
+  if (how) history[how + "State"](null, "", nice(pageURL(S))); drawMenu(); globalThis.drawLive?.(); if (!isBaked()) baked = undefined; if (baked === undefined || $("#extra")?.dataset.built !== home.built) $("#extra")?.remove();
   if (S.view !== "item") { abort?.abort(); $("#item").hidden = true; if (was !== S.view || how === "push") scrollTo(0, 0); return drawPage(); }
   $("#page").innerHTML = ""; $("#item").hidden = false; if (was !== "item" || (S.focus && !old.focus)) scrollTo(0, 0);
   if (was !== "item" || !same(old, S)) { chart.zoom = chart.day = null; for (const t of Object.values(T)) { t.page = 1; t.checked.clear(); t.only = false; } dests = dests.filter((d) => d.edited && old?.item === S.item); }

@@ -100,7 +100,7 @@ async function build(o) {
     const q = url ? Core.toQuery("/" + url, CATS) : "", p = app.page(q), item = p.view === "item"; if (p.canonical !== o.site + url) throw Error(`대표 주소가 다름 ${url} ${p.canonical}`); if (p.robots !== "index,follow") throw Error(`색인 제외 화면 ${url}`); if (item && !p.trades) throw Error(`거래 없는 쪽 ${url}`);
     for (const k of ["title", "desc"]) { const was = seen[k].get(p[k]); if (was !== undefined) throw Error(`${k} 겹침 ${was} ${url}: ${p[k]}`); seen[k].set(p[k], url); }
     const h = p.html; for (const k of ["fresh", "favlink", "plot", "lplot", ...(item ? ["page"] : [])]) if (k !== "plot") delete h[k];
-    let html = base.replace('<main id="main"', () => `<main id="main" data-path="${url}"`); if (item) html = html.replace('<div id="item" hidden>', '<div id="item">').replace('<section id="long"', '<section id="long" data-baked="1"');
+    let html = base.replace('<main id="main"', () => `<main id="main" data-path="${url}" data-day="${home.day}"`); if (item) html = html.replace('<div id="item" hidden>', '<div id="item">').replace('<section id="long"', '<section id="long" data-baked="1"');
     html = links(fill(html, h)); if (extra) html = html.replace('<div id="item" hidden>', () => extra + '<div id="item" hidden>'); write(url, head(html, { title: p.title, desc: p.desc, url, site: o.site, crumbs: crumbsOf(url, p) }));
   };
   const link = (i, m) => { const n = esc(ix.items[i].name), u = [`item/${i}/market/${m}/`, `item/${i}/`].find((x) => known.has(x)); return u ? `<a href="${u}">${n}</a>` : n; };

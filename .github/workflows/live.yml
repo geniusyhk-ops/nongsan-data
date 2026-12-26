@@ -1,0 +1,37 @@
+# 당일 경매(잠정)를 받아 공개 저장소의 live.json만 새로 쓴다. 확정 자료와 화면 배포는 건드리지 않는다. 하는 일은 scripts/live.py
+# 받는 시간대는 2026-12-26 실측으로 정했다: 오전 10시까지 전국의 96%가 올라오고 다시 보낸 정정도 대부분 그 안에 온다. 광주·진주는 오후 2시 무렵까지.
+name: 당일 경매
+on:
+  schedule:                     # 한국 시간 월~토. 정각은 GitHub가 혼잡해 피한다
+    - cron: "7,37 18-23 * * 0-5"      # 03:07 ~ 08:37
+    - cron: "7,37 0-1 * * 1-6"        # 09:07 ~ 10:37
+    - cron: "7 2 * * 1-6"             # 11:07
+    - cron: "11 5 * * 1-6"            # 14:11 늦게 끝나는 시장
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write                 # 실패를 이슈로 알린다
+concurrency:
+  group: live
+  cancel-in-progress: false
+jobs:
+  live:
+    if: vars.ORIGIN_STORAGE_READY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25         # 다음 차례와 겹치지 않게
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.14" }
+      - run: python scripts/live.py
+        env:
+          DATAGO_KEY: ${{ secrets.DATAGO_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_PUBLIC_BUCKET: ${{ vars.R2_PUBLIC_BUCKET }}
+          DATA_URL: ${{ vars.DATA_URL }}
+          PYTHONUTF8: "1"
+      - if: always()
+        env: { GH_TOKEN: "${{ github.token }}", TITLE: 당일 경매 수집 실패, STATE: "${{ job.status }}" }
+        run: bash ops/notify.sh

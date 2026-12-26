@@ -8,6 +8,7 @@ const Source = (() => {
     // index·home·codes. fresh면 새 판이 있는지 다시 본다
     file: async (name, fresh) => (BASE ? json(`${BASE}releases/${(await current(fresh)).release}/${name}`) : json(`${local}data/${name}`, fresh ? { cache: fresh } : undefined)),
     built: async () => (BASE ? (await json(BASE + "current.json", { cache: "no-cache" })).built : (await json(`${local}data/home.json`, { cache: "no-cache" })).built),
+    live: async () => (BASE ? json(BASE + "live.json", { cache: "no-cache" }) : null),          // 당일 경매(잠정). 개발 화면에는 없다
     day: (ix, item, d) => (BASE ? `${BASE}d/${item}/${d}.${ix.days[d].v}.json` : `${local}data/d/${item}/${d}.json?v=${ix.days[d].sig}`),
     sale: (ix, item) => (BASE ? `${BASE}s/${ix.sale}/${item}.json` : `${local}../data/items/${item}.json`),
   };

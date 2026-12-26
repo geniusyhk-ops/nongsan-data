@@ -24,7 +24,7 @@ def build(data, site, out):
     host = "/".join(data.split("/")[:3]); hint = f'<link rel="preconnect" href="{host}" crossorigin><link rel="preload" href="{data}current.json" as="fetch" crossorigin>' + "".join(f'<link rel="preload" href="fonts/ui-core-{w}.woff2" as="font" type="font/woff2" crossorigin>' for w in ("regular", "bold"))
     page = (R / "next/index.html").read_text(encoding="utf-8"); page, n = re.subn(r'<link rel="preload" href="\.\./precise/data/index\.json".*?crossorigin>(<link rel="preload"[^>]*crossorigin>)?', hint, page); assert n == 1
     assert page.count('href="../"') == 1; page = page.replace('href="../"', f'href="{OLD}"').replace('="style.css"', '="next/style.css"')
-    for f in ("paths", "core", "app", "mine", "pages", "views"): assert page.count(f'src="{f}.js"') == 1; page = page.replace(f'src="{f}.js"', f'src="next/{f}.js"')
+    for f in ("paths", "core", "app", "mine", "pages", "views", "live"): assert page.count(f'src="{f}.js"') == 1; page = page.replace(f'src="{f}.js"', f'src="next/{f}.js"')
     page = page.replace('"../', '"'); assert page.count('content="noindex"') == 1 and page.count("<title>") == 1
     page = page.replace('content="noindex"', 'content="index,follow"').replace('rel="canonical" href="./"', f'rel="canonical" href="{site}"').replace("<title>", '<base href="/"><link rel="icon" href="next/icon.svg" type="image/svg+xml"><title>'); put(page.encode(), "index.html"); (out / "next/index.html").unlink()
     j = (R / "journal/index.html").read_text(encoding="utf-8"); assert j.count("connect-src 'self'") == 1; put(j.replace("connect-src 'self'", f"connect-src 'self' {host}").encode(), "journal/index.html")   # 출하일지는 자체 보안 정책이 따로 있다

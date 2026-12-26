@@ -19,11 +19,14 @@
   <nav aria-label="주요 메뉴"><div class="wrap navrow"><div id="menu"><a href="./">홈</a><a href="?view=list">농산물 시세</a><a href="?view=markets">시장별 시세</a><a href="?view=rank">시세 랭킹</a><a href="?view=stats">시세 분석</a><a href="?view=fav">관심 품목</a></div><details id="jmenu"><summary>내 출하일지</summary><div><a href="../journal/#quick">출하 기록하기</a><a href="../journal/#list">출하내역</a><a href="../journal/#stats">출하 성적</a><a href="../journal/#rate">전국 가격평가</a><a href="../journal/#farm">내 농장 설정</a><a href="../journal/#bring">데이터 가져오기</a><a href="../journal/#data">데이터 내보내기</a></div></details></div></nav>
 </header>
 <main id="main" class="wrap">
+  <script>/* 당일 경매가 나올 때면 자리를 미리 비워 아래 내용이 밀리지 않게 한다 */ { const m = document.currentScript.parentNode, d = m.dataset.day, n = new Date(Date.now() + 324e5), t = (k) => new Date(n - 864e5 * k).toISOString().slice(0, 10); if (d && t(0) > d && !(d >= t(1) && (n.getUTCDay() === 0 || n.getUTCHours() < 4))) m.classList.add("expect"); }</script>
   <p id="newdata" class="alert" role="status" hidden><b>새 시세 자료가 나왔습니다.</b> <button type="button" class="link" data-act="reload">새로 고쳐 보기</button></p>
+  <section id="live" aria-label="당일 경매"></section>
   <div id="page"></div>
   <div id="item" hidden>
     <section id="head" aria-label="조회 조건"></section>
     <div id="notice" role="status"></div>
+    <section id="livei" aria-label="당일 경매"></section>
     <div id="top"><section id="sum" aria-label="핵심 시세"></section><section id="trend" aria-label="가격과 거래량 추이"></section></div>
     <div id="tabs" role="tablist" aria-label="분석"></div>
     <section id="tab" role="tabpanel"></section>
@@ -36,6 +39,6 @@
 <footer class="wrap"><p>자료: 한국농수산식품유통공사 전국 공영도매시장 경매원천정보(공공데이터포털). 가격은 참고용이며 실제 정산과 다를 수 있습니다.</p><p><a href="../">기존 농수산물 시세판(160일 정산 시세)</a></p></footer>
 <div id="pop" hidden></div><div id="tip" hidden></div><div id="toast" role="status" aria-live="polite"></div>
 <noscript><p class="wrap note">조건 고르기, 검색, 차트는 자바스크립트를 켜야 쓸 수 있습니다.</p></noscript>
-<script src="paths.js"></script><script src="../precise/source.js"></script><script src="../precise/calc.js"></script><script src="core.js"></script><script src="app.js"></script><script src="mine.js"></script><script src="pages.js"></script><script src="views.js"></script>
+<script src="paths.js"></script><script src="../precise/source.js"></script><script src="../precise/calc.js"></script><script src="core.js"></script><script src="app.js"></script><script src="mine.js"></script><script src="pages.js"></script><script src="views.js"></script><script src="live.js"></script>
 </body>
 </html>

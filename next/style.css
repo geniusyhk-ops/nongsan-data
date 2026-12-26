@@ -76,3 +76,8 @@ button.st { min-height: 30px; }
 #story p, .doc p, .doc li { max-width: 78ch; } #story h3 { margin-top: 12px; } .doc { display: grid; gap: 10px; } .doc h2 { margin-top: 10px; } .doc ul { padding-left: 20px; } .foot { display: flex; flex-wrap: wrap; gap: 2px 16px; } .foot a { line-height: 30px; color: var(--sub); }
 #trend .leg { padding-inline: 9px; }
 /* 좁은 폰(360px): 요약표가 칸 밖으로 넘치지 않게 */ @media (max-width: 379px) { .kv td { font-size: 14px; white-space: normal; word-break: keep-all; } .kv td:nth-child(2):not([colspan]) { padding-right: 8px; } }
+/* 당일 경매(잠정) */
+#live, #livei { border-top: 3px solid var(--brand); display: grid; gap: 8px; align-content: start; } #live { margin-bottom: 12px; } :is(#live, #livei):empty { display: none; }
+.expect:is([data-path=""], [data-path^="market/"]) #live { display: grid; min-height: 470px; } .expect[data-path^="item/"] #livei { display: grid; min-height: 370px; }
+.livehead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; } .liveby { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 8px 28px; } .liveby h3 { padding-bottom: 2px; } .liveby td { padding: 5px 6px; }
+@media (max-width: 640px) { .expect:is([data-path=""], [data-path^="market/"]) #live { min-height: 560px; } .expect[data-path^="item/"] #livei { min-height: 760px; } #live :is(td, th) { padding-inline: 6px; } }
