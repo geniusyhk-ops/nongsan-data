@@ -28,7 +28,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 120       # 일요일 30일치 재확인까지
+    timeout-minutes: 240       # 일요일 30일치 재확인까지. GitHub에서 하루치에 4분쯤 걸린 날이 있다
     steps:
       - uses: actions/checkout@v4
       - name: 정산정보 수집
