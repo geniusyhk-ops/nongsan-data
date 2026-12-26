@@ -43,9 +43,9 @@ test("정산자료 긴 흐름: g을 kg으로, 가중평균, 시장 하나, 0과 
   A.deepEqual(K.long(D8, 30, "1").rows.map((r) => r.p), [2000, 1000]); A.equal(K.long(D8, 30, "2"), null); A.equal(K.long({}, 30), null); A.equal(K.long(D8, 365).short, true);
 });
 
-// P0-08: 품목·품종 검색 순서와 표기. 실제 색인(precise/data/index.json)으로 검사하고, 기대값은 원자료의 이름으로 적는다
+// P0-08: 품목·품종 검색 순서와 표기. 실제 색인에서 이름과 거래금액만 뽑은 고정 자료(fixtures/search_index.json)로 검사하고, 기대값은 원자료의 이름으로 적는다
 test("P0-08 검색 순서: 품목 정확 > 품종 정확 > 품목+품종 > 별칭 > 부분 일치, 품종은 '품목 > 품종'으로 표기", () => {
-  const IX = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "../precise/data/index.json"), "utf8"));
+  const IX = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "fixtures/search_index.json"), "utf8"));
   const top = (q) => { const h = K.search(IX, q, C)[0]; return h ? K.label(h) : null; };
   A.equal(top("딸기"), "딸기"); A.equal(top("설향"), "딸기 > 설향"); A.equal(top("딸기 설향"), "딸기 > 설향"); A.equal(top("설향 딸기"), "딸기 > 설향");
   A.equal(top("죽향"), "딸기 > 죽향"); A.equal(top("금실"), "딸기 > 금실"); A.equal(top("홍로"), "사과 > 홍로"); A.equal(top("샤인머스캣"), "포도 > 샤인마스캇");
