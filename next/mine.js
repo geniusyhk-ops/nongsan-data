@@ -7,7 +7,7 @@ const jload = (names) => names.reduce((p, n) => p.then(() => (jload[n] ||= scrip
 async function drawLog(el) {
   const item = S.item, from = () => { const days = M?.from && M.from === M.to ? [M.day] : []; return Quick.handover(S.cond, { item, itemName: ix.items[item].name, days, name: nameOf }); };
   if (!$("#qroot")) { el.innerHTML = '<div id="qroot"><p class="wait">기록을 불러오는 중입니다…</p></div>'; }
-  try { logReady ||= Promise.all([jload(["model", "parse", "store", "grade", "rate", "quick"]).then(() => Store.open()), Source.file("codes.json")]); const [, codes] = await logReady, root = $("#qroot"); if (!root || S.tab !== "log" || S.item !== item) return;
+  try { logReady ||= Promise.all([jload(["model", "parse", "store", "grade", "rate", "pick", "quick"]).then(() => Store.open()), Source.file("codes.json")]); const [, codes] = await logReady, root = $("#qroot"); if (!root || S.tab !== "log" || S.item !== item) return;
     await Quick.mount(root, { ix, codes, from: from(), toast, table: async (it, d) => { if (!ix.items[it]?.days[d]) return null; await load(it, [d]); return tables.get(it + "/" + d); }, cancel: leaveLog });
   } catch (e) { logReady = null; console.error(e); if ($("#qroot")) $("#qroot").innerHTML = '<p class="alert l3"><b>기록 칸을 열지 못했습니다.</b> 시크릿 창이거나 저장이 막혀 있을 수 있습니다. 시세 조회는 그대로 쓸 수 있습니다.</p>'; }
 }

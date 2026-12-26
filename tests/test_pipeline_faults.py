@@ -44,6 +44,11 @@ class Faults(unittest.TestCase):
         self.make(); before = self.files()
         with mock.patch.object(co, "main", return_value=1), mock.patch.object(daily_origin.validate_origin, "main", return_value=0), mock.patch.object(daily_origin.compare_sources, "main"), mock.patch.object(daily_origin.backup, "folder", return_value=None), mock.patch.object(daily_origin.aggregate_origin, "build"): code, _ = daily_origin.work(["--days", "1"])
         self.assertEqual(code, 1); self.assertEqual(self.files(), before)
+    def test_item_without_any_name_is_left_out(self):
+        odd = lambda i, m, n: {**row(i, corp_cd="11000101", corp_nm="서울청과㈜", spm_no=f"9{i:03d}"), "gds_lclsf_cd": "28", "gds_mclsf_cd": m, "gds_mclsf_nm": n}
+        self.put(DAYS[7], self.rows() + [odd(1, "03", ""), odd(2, "04", "새 품목")])
+        for a in ((), ()): ix, h = self.make(*a); self.assertNotIn("28-03", ix["items"]); self.assertEqual(ix["items"]["28-04"]["name"], "새 품목"); self.assertNotIn("raw", ix["items"]["28-04"]); self.assertEqual(ops.check_public(self.out), [])
+        self.assertFalse(list((self.out / "d" / "28-03").glob("*.json")))
     def test_missing_market_is_listed(self):
         self.put(DAYS[8], self.rows(), bad=["110008"]); ix, _ = self.make(); self.assertEqual(ix["days"][DAYS[8]]["missing"], ["110008"])
     def test_half_collected_day_waits(self):

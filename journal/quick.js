@@ -34,7 +34,7 @@ const Quick = (() => {
   function judge() { const s = build(cur(), true); return { s, e: Rate.ship(s, T, dayOf(), { place: place() }) }; }
 
   // ── 그리기 ──
-  const varieties = () => Object.values(env.ix?.items[H().item]?.vars || {}), corpsOf = (mk) => Object.entries(env.codes.corps).filter(([, [, m]]) => m === mk).map(([k, [n]]) => [k, n]).sort((a, b) => a[1].localeCompare(b[1], "ko"));
+  const varieties = () => Object.values(env.ix?.items[H().item]?.vars || {}).filter(Boolean), corpsOf = (mk) => Object.entries(env.codes.corps).filter(([, [, m]]) => m === mk).map(([k, [n]]) => [k, n]).sort((a, b) => a[1].localeCompare(b[1], "ko"));
   const used = (L, f) => { const n = new Map(); for (const s of my.ships) { const v = f(s); if (v) n.set(v, (n.get(v) || 0) + 1); } return [...L].sort((a, b) => (n.get(b[0]) || 0) - (n.get(a[0]) || 0)); };
   function weights() { const o = new Map(), put = (w, u) => w > 0 && o.set(w + u, [w + u, w + u]); for (const x of [...my.specs.filter((x) => x.use !== false && x.itemName === H().itemName), ...Grade.defaults(H().itemName)]) put(x.wt, x.unit || "kg"); if (T) { const q = T.col.wt.v.map(() => 0); for (let i = 0; i < T.N; i++) q[T.col.wt.ix[i]] += T.q[i]; T.col.wt.names.map((n, j) => [n, q[j]]).sort((a, b) => b[1] - a[1]).slice(0, 12).forEach(([n]) => { const m = /^([\d.]+)(kg|g)$/.exec(n); m && put(+m[1], m[2]); }); } return [...o.values()]; }
   const grades = () => [...new Set([...(T ? T.col.grade.names.filter((x) => x && x !== ".") : []), "특", "상", "중", "하", "등외"])];

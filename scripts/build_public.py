@@ -91,10 +91,12 @@ def main(argv=None):
         packed, rows = day_files(d); built.append(d); files = {f"d/{i}/{d}.json": dump(p) for i, p in packed.items()}
         files.update({p.relative_to(OUT).as_posix(): None for p in (OUT / "d").glob(f"*/{d}.json") if p.parent.name not in packed}); st.commit_files(OUT, files)
         for i, r in rows.items():
-            t = items.setdefault(i, {"days": {}, "vars": {}}); t["days"][d] = summary(r)
+            t = items.setdefault(i, {"days": {}, "vars": {}}); t["days"][d] = summary(r); t["raw"] = next((x["item_name"].strip() for x in r if (x.get("item_name") or "").strip()), t.get("raw", ""))
             for x in r: t["vars"][x["s"]] = x["variety_name"]
             if any(x["trade_type"] == "경매" for x in ql.valid(r)): t["auc"] = 1       # 화면의 기본 거래 방식을 정할 때 쓴다
-    for i, v in items.items(): n = catalog.get(i); v["name"], v["cat"] = (n[1], n[0]) if n else (i, "")
+    for i, v in list(items.items()):                # 이름을 코드표에서도 원자료에서도 찾지 못한 품목은 무엇인지 알 수 없어 내보내지 않는다
+        n, raw = catalog.get(i), v.pop("raw", "") or old.get("items", {}).get(i, {}).get("name", ""); v["name"], v["cat"] = (n[1], n[0]) if n and n[1] else (raw if raw != i else "", "")
+        if not v["name"]: print("이름 없는 품목이라 내보내지 않음", i, sorted(v["days"])); del items[i]
     for p in (OUT / "d").glob("*/*.json"):
         if p.stem not in meta or p.parent.name not in items or p.stem not in items[p.parent.name]["days"]: p.unlink()      # 다시 만들 수 있는 파생 자료만 지운다
     at = st.now().isoformat(timespec="minutes")[:16] if built or not old else old["built"]
