@@ -1,10 +1,10 @@
 """home.json의 새 통계(전국 요약, 시장별, 7거래일 평균 대비, 최고·최저, 연속, 거래량)를 독립으로 다시 계산해 견준다.
 사용: python -X utf8 tests/home_check.py [원본 폴더의 날짜별 합계도 보려면 --raw]
 build_home.py의 함수는 쓰지 않는다. 공개 파일을 줄로 풀어 분수(Fraction)로 더하고, 등락도 다른 식(규격별 가격 차이의 가중합)으로 낸다."""
-import collections, gzip, json, sys
+import collections, gzip, json, os, sys
 from fractions import Fraction as F
 from pathlib import Path
-R = Path(__file__).resolve().parent.parent / "precise/data"; J = lambda p: json.loads(p.read_text(encoding="utf-8"), parse_float=F); H = J(R / "home.json"); IX = J(R / "index.json"); W = {"kg": F(1), "g": F(1, 1000), "ton(M/T)": F(1000)}
+R = Path(os.environ.get("NONGSAN_PUBLIC") or Path(__file__).resolve().parent.parent / "precise/data"); J = lambda p: json.loads(p.read_text(encoding="utf-8"), parse_float=F); H = J(R / "home.json"); IX = J(R / "index.json"); W = {"kg": F(1), "g": F(1, 1000), "ton(M/T)": F(1000)}
 bad, n = [], 0
 def same(name, got, want, tol):
     global n; n += 1
@@ -68,7 +68,7 @@ for m, v in H["markets"].items():
     if co: same(m + " 거래량", v["vol"], sum(r[1] for r in B if r[0][1] in co) / sum(r[1] for r in A if r[0][1] in co) * 100 - 100, .06)
 print(f"{day}: 품목 {len(H['items'])}개, 시장 {len(H['markets'])}곳, 견준 값 {n}개, 다른 값 {len(bad)}개"); [print("  다름", x) for x in bad[:20]]
 if "--raw" in sys.argv:      # 원천 줄에서 농산물 경매금액을 다시 더한다. 취소 줄(음수)은 그대로 더해 서로 지운다
-    fish = {tuple(i.split("-")) for i in IX["items"] if i not in farm and i in H["items"]}; tot = kg = 0; root = Path.home() / "nongsan-storage/raw/origin" / day[:4] / day[5:7] / day[8:]; good = {tuple(i.split("-")) for i in farm}
+    fish = {tuple(i.split("-")) for i in IX["items"] if i not in farm and i in H["items"]}; tot = kg = 0; root = Path(os.environ.get("NONGSAN_STORAGE") or Path.home() / "nongsan-storage") / "raw/origin" / day[:4] / day[5:7] / day[8:]; good = {tuple(i.split("-")) for i in farm}
     for f in sorted(root.glob("*.jsonl.gz")):
         for line in gzip.open(f, "rt", encoding="utf-8"):
             r = json.loads(line)

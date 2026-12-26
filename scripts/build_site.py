@@ -27,7 +27,7 @@ def build(data, site, out):
     put('<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>없는 주소 | 농산물 시세</title><link rel="stylesheet" href="/fonts/ui.css"><link rel="stylesheet" href="/next/style.css"><main class="wrap"><section class="empty"><h1>없는 주소입니다</h1><p><a href="/">농산물 시세 홈으로 가기</a></p></section></main></html>'.encode(), "404.html")
     put(b"/next / 301\n/next/ / 301\n/next/index.html / 301\n", "_redirects")
     csp = f"default-src 'self'; connect-src 'self' {host}; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
-    put(f"/*\n  Content-Security-Policy: {csp}\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n/fonts/*.woff2\n  Cache-Control: public, max-age=604800\n".encode(), "_headers")
+    put(f"/*\n  Content-Security-Policy: {csp}\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n/fonts/*.woff2\n  Cache-Control: public, max-age=604800\nhttps://:project.pages.dev/*\n  X-Robots-Tag: noindex\n".encode(), "_headers")
     put(f"User-agent: *\nAllow: /\nSitemap: {site}sitemap.xml\n".encode(), "robots.txt")
     return out
 

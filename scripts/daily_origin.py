@@ -22,7 +22,7 @@ def usable(days):
 
 def work(argv):
     n = argv[argv.index("--days") + 1] if "--days" in argv else str(span(st.now().date()))
-    code = [co.main(["--recent", n, "--max-calls", "1500"])]
+    code = [co.main(["--recent", n, "--max-calls", "1500", "--max-seconds", "7800"])]      # GitHub에서는 30일치에 2시간쯤 걸린다(하루치 230초, 2026-12-26 실측)
     if code[0] == 1: code[0] = co.main(["--retry-failed", "--max-calls", "200"])
     if "--with-sale" in argv: code.append(co.main(["--source", "sale", "--recent", n, "--max-calls", "400"]))
     since = st.now().date().toordinal() - int(n) - 4          # 며칠 앞까지 넣어 직전 거래일과 이어지는 취소를 찾는다

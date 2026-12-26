@@ -3,6 +3,7 @@
   python scripts/cloud.py run [--days N]     상태 내려받기 → 수집·검증·집계·화면 자료(daily_origin) → 원본·상태 올리기 → 공개
   python scripts/cloud.py publish            지금 있는 화면 자료만 다시 공개
   python scripts/cloud.py seed               처음 한 번: 이 컴퓨터의 저장소를 비공개 저장소로 올린다
+  python scripts/cloud.py add 저장소폴더      그 폴더에는 있고 비공개 저장소에는 없는 날짜만 더한다(이미 있는 날은 건드리지 않는다). 빈 폴더(NONGSAN_STORAGE)에서 돈다
   python scripts/cloud.py restore 빈폴더      비공개 저장소를 통째로 내려받아 체크섬을 확인한다(복구, 컴퓨터 사본)
   python scripts/cloud.py releases           공개한 판 목록      rollback [판]   앞선 판으로 되돌린다
   python scripts/cloud.py health             공개된 자료가 오래됐는지 바깥에서 확인한다(키 필요 없음)
@@ -187,6 +188,23 @@ def seed():
         n, size = push(b); print(f"올림: 원본 {n}개, 상태 {size / 1e6:.1f}MB"); return 0
     finally: unlock(b, me)
 
+def add(src):
+    src = Path(src)
+    if (st.ROOT / "metadata").exists(): print("빈 폴더(NONGSAN_STORAGE)에서만 돕니다"); return 2
+    b = private(); me = lock(b)
+    if not me: print("다른 실행이 진행 중입니다. 끝난 뒤 다시 해 주세요"); return 1
+    try:
+        if not pull_state(b): print("비공개 저장소가 비어 있습니다. seed를 쓰세요"); return 2
+        name = lambda root: {p.stem for p in (root / "metadata" / "origin").glob("????-??-??.json")}; days = name(src) - name(st.ROOT)
+        for top in ("metadata", "validation", "aggregates/origin/corps", "raw", "history", "quarantine"):
+            for p in (src / top).rglob("*"):
+                rel = p.relative_to(src).as_posix()
+                if p.is_file() and p.suffix not in (".tmp", ".lock") and any(d in rel.replace("/", "-") for d in days) and not (st.ROOT / rel).exists(): st.write_bytes(st.ROOT / rel, p.read_bytes())
+        if days: n, size = push(b); print(f"더한 날짜 {len(days)}일({min(days)}~{max(days)}), 올린 파일 {n}개, 상태 {size / 1e6:.1f}MB")
+        else: print("더할 날짜가 없습니다")
+        return 0
+    finally: unlock(b, me)
+
 def restore(dest):
     dest = Path(dest); b = private()
     if dest.exists() and any(dest.iterdir()): print("비어 있는 폴더를 적어 주세요"); return 1
@@ -198,6 +216,7 @@ def main(a):
     c = a[0] if a else ""
     if c == "run": return run(a[1:])
     if c == "seed": return seed()
+    if c == "add" and len(a) == 2: return add(a[1])
     if c == "restore" and len(a) == 2: return restore(a[1])
     if c == "publish": print(publish(public())); return 0
     if c == "releases": print("\n".join(releases(public())), "\n지금:", read(public(), "current.json")); return 0

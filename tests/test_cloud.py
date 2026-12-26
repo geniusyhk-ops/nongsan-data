@@ -1,5 +1,5 @@
 """컴퓨터 없이 도는 하루 작업(cloud.py)과 저장소 도구(r2.py)의 고장 시험. 이 컴퓨터 안의 가짜 저장소와 지어낸 거래만 쓰고 API는 부르지 않는다."""
-import contextlib, datetime, io, json, os, sys, tempfile, unittest
+import contextlib, datetime, io, json, os, shutil, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -107,6 +107,13 @@ class Cloud(unittest.TestCase):
         k = next(k for k in self.f.data if k.startswith("private/raw/")); self.f.data[k] = b"x"; self.assertRaises(r2.StoreError, self.quiet, cloud.restore, Path(self.t.name) / "복구2")
     def test_seed_never_overwrites_and_run_never_touches_a_working_folder(self):
         self.assertEqual(self.quiet(cloud.seed), 1); self.fresh(); st.write_json(st.ROOT / "metadata" / "origin" / "2023-05-01.json", {"markets": {}}); self.assertEqual(self.quiet(cloud.run, []), 2); self.assertIn("빈 폴더", self.said)
+    def test_add_brings_only_missing_days(self):
+        old = "2023-04-20"; src = Path(self.t.name) / "이 컴퓨터"; self.put(old, 39000); self.put(DAYS[0], 1)          # 이미 있는 날은 값이 달라도 바꾸지 않는다
+        self.fresh(); self.day(["--from", old, "--to", old]); self.day(["--from", DAYS[0], "--to", DAYS[0]]); shutil.copytree(st.ROOT, src)
+        before = {k for k in self.f.data if k.startswith("private/raw/")}; self.fresh(); self.assertEqual(self.quiet(cloud.add, src), 0); new = {k for k in self.f.data if k.startswith("private/raw/")} - before
+        self.assertEqual([k.split("/")[3:6] for k in new], [old.split("-")]); self.lock_free(); self.assertEqual(self.go(), 0)
+        d = Path(self.t.name) / "되살림"; self.assertEqual(self.quiet(cloud.restore, d), 0); self.assertEqual(len(list((d / "raw").rglob("*.gz"))), len(DAYS) + 1)
+        self.fresh(); self.assertEqual(self.quiet(cloud.add, src), 0); self.assertIn("더할 날짜가 없습니다", self.said)
     def test_health_notices_a_stopped_service(self):
         u = self.f.url + "/public/"; self.assertEqual(cloud.health(u), ""); self.later(31); self.assertIn("갱신이 없음", cloud.health(u)); self.assertIn("읽지 못함", cloud.health("http://127.0.0.1:9/"))
     def test_nothing_private_in_the_public_bucket(self):
