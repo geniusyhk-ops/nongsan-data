@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="전국 공영도매시장 농수산물 정산 시세와 출하량을 품목, 시장, 기간별로 비교하고 CSV로 저장하세요."><title>농수산물 시세·출하량</title
-  ><link rel="stylesheet" href="style.css?v=20261225" />
+  ><link rel="stylesheet" href="next/tokens.css?v=20261226" /><script src="next/view.js?v=20261226"></script><link rel="stylesheet" href="style.css?v=20261226" />
   <body>
     <script>
       const requestedView = new URLSearchParams(location.search).get("view");
@@ -17,6 +17,7 @@
     <header>
       <div class="wrap">
         <h1>농수산물 시세·출하량</h1>
+        <nav class="gnav" aria-label="전체 메뉴"><a href="./" aria-current="page">농산물 시세</a><a href="journal/#list">내 출하일지</a><a href="journal/#farm">농장 관리</a><a href="journal/#settings">설정</a></nav>
         <form>
           <input
             id="q"
@@ -37,7 +38,7 @@
           <option value="b">분석형</option>
           <option value="c">검색형</option>
         </select>
-        <nav aria-label="주요 메뉴" id="nav"></nav>
+        <nav aria-label="세부 메뉴" id="nav"></nav>
       </div>
     </header>
     <div id="short" role="region" aria-label="품목 바로가기"></div>

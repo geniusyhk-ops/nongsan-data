@@ -1,4 +1,4 @@
-// 사진·PDF 인식 정확도를 잰다(지어낸 시험 자료, 정답은 fixtures/intake/answers.json). 인식률과 '틀렸는데 정상으로 통과한 줄'을 따로 센다.
+// 이미지·PDF 인식 정확도를 잰다(지어낸 시험 자료, 정답은 fixtures/intake/answers.json). 인식률과 '틀렸는데 정상으로 통과한 줄'을 따로 센다.
 // 실행: NODE_PATH=<playwright> node tests/intake_ocr.cjs [파일 이름 일부] [자세히 볼 줄 수]   (저장소 폴더를 8765로 연 뒤)
 const { chromium } = require("playwright"), fs = require("fs"), path = require("path"), D = path.join(__dirname, "fixtures/intake/"), want = JSON.parse(fs.readFileSync(D + "answers.json", "utf8")), U = process.env.URL || "http://127.0.0.1:8765/";
 const KEYS = { 날짜: "day", 품목: "item", 품종: "variety", 중량: "wt", 규격: "size", 수량: "boxes", 단가: "price", 금액: "amount" };

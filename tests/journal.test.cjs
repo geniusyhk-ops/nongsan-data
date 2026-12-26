@@ -55,14 +55,14 @@ test("시장 비교: 정밀시세 화면과 같은 평균, 넓히지 않음", ()
   const w = J.bench(s, table, sig, { [s.rows[0].id]: { corp: true } }).rows[s.rows[0].id]; A.ok(w.trades > r.trades); A.ok(w.loose.includes("법인"));
   A.equal(J.bench(ship([row(2, "없는등급", 5, 1000)]), table, sig).rows[Object.keys(J.bench(s, table, sig).rows)[0]], undefined); const n = ship([row(2, "없는등급", 5, 1000), row(null, "특", 5, 1000), row(2, "특", 5, null)]); A.deepEqual(Object.values(J.bench(n, table, sig).rows).map((x) => x.state), ["none", "need", "unsold"]); A.equal(J.bench(s, null, null).state, "wait");
 });
-test("시장자료가 정정되면 다시 분석하고 처음 결과와 내 기록은 남긴다", () => {
-  const s = sample(), was = JSON.stringify(s), b = J.bench(s, table, sig); let a = J.analyzed(null, s, J.bench(s, null, null), "t0"); A.equal(a.first, null); a = J.analyzed(a, s, b, "t1"); A.equal(a.log[0].why, "기다리던 시장자료가 들어옴"); A.equal(a.first.at, "t1");
+test("시장자료가 정정되면 다시 분석하고 처음 결과와 내 출하내역은 남긴다", () => {
+  const s = sample(), was = JSON.stringify(s), b = J.bench(s, table, sig); let a = J.analyzed(null, s, J.bench(s, null, null), "t0"); A.equal(a.first, null); a = J.analyzed(a, s, b, "t1"); A.equal(a.log[0].why, "시장자료가 수집됨"); A.equal(a.first.at, "t1");
   const c = { ...b, ver: "v2", expected: b.expected + 1000, diff: b.diff - 1000 }, a2 = J.analyzed(a, s, c, "t2"); A.equal(a2.log.at(-1).why, "시장자료가 정정됨"); A.equal(a2.first.expected, b.expected); A.equal(a2.last.expected, b.expected + 1000); A.equal(JSON.stringify(s), was); A.equal(J.analyzed(a2, s, c, "t3").log.length, a2.log.length);
-  s.rows[0].price = 46000; A.equal(J.analyzed(a2, s, J.bench(s, table, sig), "t4").log.at(-1).why, "내 기록을 고침"); const m = J.stamp(s); s.memo = "메모"; A.equal(J.stamp(s), m);
+  s.rows[0].price = 46000; A.equal(J.analyzed(a2, s, J.bench(s, table, sig), "t4").log.at(-1).why, "출하내역을 수정함"); const m = J.stamp(s); s.memo = "메모"; A.equal(J.stamp(s), m);
 });
 test("말로 풀기는 계산값만 쓴다", () => { const s = sample(), a = J.analyzed(null, s, J.bench(s, table, sig), "t"); const t = J.say(s, a.last).join(" "); A.match(t, /55상자, 100kg/); A.match(t, /1,990,000원/); A.doesNotMatch(t, /품질|때문/); A.match(J.say(s, null).join(" "), /아직 없습니다/); });
-test("같은 규격끼리의 상대 성적", () => { const mk = (mine, avg) => { const s = ship([row(2, "특", 10, mine)]); return J.explode([s], { [s.id]: { last: { rows: { [s.rows[0].id]: { state: "ok", expected: avg * 10, actual: mine * 10 } } } } }); }; const r = J.relative(mk(40000, 40000), mk(44000, 48000)); A.deepEqual([r.specs, +r.mine.toFixed(1), +r.market.toFixed(1)], [1, 10, 20]); A.ok(r.gap < 0); });
-test("정산 요약은 모르는 실수령액을 0원으로 치지 않는다", () => { const x = J.settled([sample(), sample({ settled: 1800000 }), sample({ settled: 1800000, paid: 1790000 }), sample({ status: "canceled" })]); A.deepEqual([x.waitN, x.unpaidN, x.unpaid, x.net, x.netN, x.unknown], [1, 1, 1800000, 3590000, 2, 1]); A.equal(x.perKg, 17950); });
+test("같은 규격끼리의 상대 실적", () => { const mk = (mine, avg) => { const s = ship([row(2, "특", 10, mine)]); return J.explode([s], { [s.id]: { last: { rows: { [s.rows[0].id]: { state: "ok", expected: avg * 10, actual: mine * 10 } } } } }); }; const r = J.relative(mk(40000, 40000), mk(44000, 48000)); A.deepEqual([r.specs, +r.mine.toFixed(1), +r.market.toFixed(1)], [1, 10, 20]); A.ok(r.gap < 0); });
+test("정산 요약은 모르는 실수령액을 0원으로 치지 않는다", () => { const x = J.settled([sample(), sample({ settled: 1800000 }), sample({ settled: 1800000, paid: 1790000 }), sample({ status: "canceled" })]); A.deepEqual([x.waitN, x.unpaidN, x.unpaid, x.net, x.netN, x.unknown], [1, 2, 1810000, 3590000, 2, 1]); /* 2026-12-26 P0-01: 180만 원 가운데 179만 원만 들어온 건의 남은 1만 원도 미수금이다(전에는 0원으로 셌다) */ A.equal(x.perKg, 17950); });
 test("복사와 양식은 날짜·상자·단가를 옮기지 않는다", () => { const s = sample({ settled: 5, memo: "비밀" }), c = J.copy(s); A.deepEqual([c.shipDate, c.auctionDate, c.settled, c.memo, c.rows[0].boxes, c.rows[0].price, c.rows[0].grade], ["", "", null, "", null, null, "특"]); A.notEqual(c.id, s.id); A.doesNotMatch(JSON.stringify(J.templateOf(s, "가")), /45000|비밀/); });
 
 const data = (o = {}) => ({ ...Object.fromEntries(J.STORES.map((k) => [k, []])), ships: [sample({ created: "2026-12-22", updated: "2026-12-23" })], ...o });
@@ -94,7 +94,7 @@ test("CSV: 따옴표·줄바꿈·CP949·BOM·탭", () => {
   A.deepEqual(P.table('a,"b ""1"", c"\r\n"x\ny",2\r\n'), [["a", 'b "1", c'], ["x\ny", "2"]]); A.throws(() => P.table('a,"b')); A.deepEqual(P.table("a\tb\n1\t2,3"), [["a", "b"], ["1", "2,3"]]);
   const cp = Uint8Array.from([0xc7, 0xb0, 0xb8, 0xf1]); A.deepEqual(P.decode(cp), { text: "품목", enc: "CP949" }); A.equal(P.decode(new TextEncoder().encode("﻿품목")).enc, "UTF-8(BOM)"); A.throws(() => P.decode(Uint8Array.from([0x50, 0x4b, 3, 4])));
 });
-test("표 가져오기: 열 맞추기, 나쁜 줄, 묶기", () => {
+test("표 가져오기: 열 연결, 나쁜 줄, 묶기", () => {
   const t = P.table("우리 농장 출하장부\n경락일자,도매시장,법인,품목,품종,무게,등급,수량,단가,금액\n2026-12-23,서울가락,중앙청과,딸기,설향,2kg,특,20,45000,900000\n2026-12-23,서울가락,중앙청과,딸기,설향,1kg,특,10,23000,\n2026-12-23,서울가락,중앙청과,딸기,설향,1kg,특,열,23000,\n합계,,,,,,,30,,"), h = P.headRow(t), map = P.guessMap(t[h]), L = P.lines(t.slice(h + 1), map, { names: NM, today: T }); A.equal(h, 1); A.deepEqual([map.auctionDate, map.wt, map.boxes], [0, 5, 7]); A.deepEqual(L.map((x) => x.error.length > 0), [false, false, true, true]); const s = P.ships(L.filter((x) => !x.error.length)); A.equal(s.length, 1); A.equal(P.ships(L.slice(0, 2), {}, "each").length, 2); A.deepEqual([s[0].market, s[0].corp, s[0].item, s[0].variety, J.totals(s[0]).amount], ["110001", "11000103", "08-04", "설향", 1130000]);
 });
 test("내보낸 표를 다시 가져오면 합계가 같다. 수식은 실행되지 않는다", () => {

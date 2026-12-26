@@ -7,15 +7,13 @@
   font-weight: 700;
   src: url(fonts/Pretendard-Bold.woff2);
 }
+/* 색·간격·글자 크기는 next/tokens.css의 공통 토큰을 쓴다. html 글자 크기가 글자 크기 설정(--k)을 따른다 */
 :root {
-  --brand: #11634e;
-  --soft: #e5f4ee;
-  --bg: #f4f7f6;
-  --line: #dde6e3;
-  --muted: #52645e;
-  --up: #bd292e;
-  --down: #175ac0;
+  --muted: var(--sub);
   scroll-padding-top: 135px;
+}
+html {
+  font-size: calc(16px * var(--k));
 }
 * {
   box-sizing: border-box;
@@ -24,7 +22,7 @@
 body {
   margin: 0;
   background: var(--bg);
-  color: #152923;
+  color: var(--ink);
   font:
     1rem/1.45 P,
     Pretendard,
@@ -32,13 +30,6 @@ body {
     sans-serif;
   font-variant-numeric: tabular-nums;
   word-break: keep-all;
-}
-.vivid {
-  --muted: #162b24;
-  --line: #869690;
-  --up: #a80000;
-  --down: #0037a8;
-  color: #000;
 }
 header {
   position: sticky;
@@ -109,7 +100,7 @@ p {
 }
 small,
 em {
-  font-size: 0.88rem;
+  font-size: var(--t-help);
   color: var(--muted);
   font-style: normal;
 }
@@ -301,6 +292,12 @@ dialog {
 .up {
   color: var(--up);
 }
+/* 기호와 수치가 줄바꿈으로 갈라지지 않게 한다 (▲ 19.5%) */
+b.up,
+b.down,
+b.neutral {
+  white-space: nowrap;
+}
 .down {
   color: var(--down);
 }
@@ -410,7 +407,7 @@ tr[data-act] {
   margin: 0;
 }
 .bar i {
-  background: #69af99;
+  background: #3f8f74;
   height: 12px;
   border-radius: 2px;
 }
@@ -428,7 +425,7 @@ output {
   background: var(--soft);
   padding: 9px;
   margin: 4px 0;
-  font-size: 0.9rem;
+  font-size: var(--t-help);
 }
 .off {
   text-decoration: line-through;
@@ -496,7 +493,7 @@ aside {
     width: 52%;
   }
   #cats > small {
-    font-size: 0.82rem;
+    font-size: var(--t-help);
   }
 }
 @media (max-width: 1120px) {
@@ -565,7 +562,7 @@ aside {
     gap: 12px;
   }
   #nav small {
-    font-size: 0.84rem;
+    font-size: var(--t-help);
   }
   #nav {
     justify-content: space-around;
@@ -673,5 +670,14 @@ svg:focus-visible {
 @media (max-height: 740px) {
   header {
     position: relative;
+  }
+}
+/* 폰 폭: 검색창을 한 줄 전체로 펴고, 공통 메뉴는 가로로 넘기게 한다 */
+@media (max-width: 640px) {
+  header .wrap form {
+    width: 100%;
+  }
+  header .gnav {
+    max-width: 100%;
   }
 }

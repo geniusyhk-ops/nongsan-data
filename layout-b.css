@@ -7,6 +7,7 @@ header {
   color: white;
 }
 header h1,
+header .gnav a,
 #nav small,
 #nav button:first-child,
 #nav button:hover {

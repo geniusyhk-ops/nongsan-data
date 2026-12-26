@@ -1,10 +1,10 @@
 // 내 전표·문자의 거래를 공공 경매자료에서 찾는다. 화면·저장소·통신을 쓰지 않는다(tests/match.test.cjs).
 // 원칙: 하나로 정해지지 않으면 고르지 않는다. 확률을 지어내지 않는다. 다른 사람의 거래는 후보로 남은 줄 말고는 돌려주지 않는다.
-// 거래 한 줄: {id, sheet, seq, variety, grade, gradeCode, size, sizeCode, pack, wt, qty, price(지금 원천의 단가), first(실시간 자료에 남은 처음 단가 또는 null), trade, area, ship}
+// 거래 한 줄: {id, sheet, seq, variety, grade, gradeCode, size, sizeCode, pack, wt, qty, price(지금 원천의 단가), first(실시간 자료에 남은 최초 단가 또는 null), trade, area, ship}
 // id와 sheet는 이 컴퓨터에서 만든 임의 번호다. 원표번호가 아니다.
 const Match = (() => {
   const LIMIT = 20000, KEEP = 200, ATTR = ["wt", "size", "sizeCode", "gradeCode", "pack", "trade"];
-  const STATE = { EXACT_CANDIDATE: "일치 후보", COMMON_ATTRIBUTES: "중량 확인 가능", MULTIPLE_CANDIDATES: "복수 후보", SPLIT_CANDIDATE: "나눠 팔린 후보", PRICE_REVISED: "가격 변경", AMBIGUOUS: "정하지 못함", NO_MATCH: "맞는 거래 없음", DATA_PENDING: "자료 대기", USER_CONFIRMED: "확인 완료" };
+  const STATE = { EXACT_CANDIDATE: "일치 후보", COMMON_ATTRIBUTES: "중량 확인 가능", MULTIPLE_CANDIDATES: "복수 후보", SPLIT_CANDIDATE: "분할 판매 후보", PRICE_REVISED: "가격 변경", AMBIGUOUS: "미확정", NO_MATCH: "맞는 거래 없음", DATA_PENDING: "자료 대기", USER_CONFIRMED: "확인 완료" };
   // 이미 다른 기록에 연결한 거래는 다시 쓰지 않는다. 한 연결(g)은 여러 줄이 함께 써도 한 번만 센다
   function taken(ships, skip = "") { const m = new Map(); for (const s of ships) if (!s.deleted && s.id !== skip) for (const r of s.rows) for (const l of r.links || []) m.set(l.g, l); return [...m.values()]; }
   // 내용이 똑같은 거래를 한 무리로 묶는다. 무리 안의 어느 줄인지는 자료만으로 알 수 없다
@@ -28,15 +28,15 @@ const Match = (() => {
   const near = (t, opt) => (!opt.area || !t.area || t.area.includes(opt.area)) && (!opt.ship || !t.ship || t.ship === opt.ship) && (!opt.variety || t.variety === opt.variety);
   // lines: [{grade, boxes, price, wt?, variety?}], opt: {variety, area, ship, used}
   function find(lines, trades, opt = {}) {
-    const L = lines.filter((l) => l.boxes > 0 && l.price > 0), base = { lines: L.length, found: [], common: [], checked: 0 }; if (!trades) return { ...base, state: "DATA_PENDING" }; if (!L.length) return { ...base, state: "NO_MATCH", why: "단가와 상자 수가 있는 줄이 없습니다" };
+    const L = lines.filter((l) => l.boxes > 0 && l.price > 0), base = { lines: L.length, found: [], common: [], checked: 0 }; if (!trades) return { ...base, state: "DATA_PENDING" }; if (!L.length) return { ...base, state: "NO_MATCH", why: "단가와 상자 수가 입력된 행이 없습니다" };
     const T = trades.filter((t) => near(t, opt)), sheets = new Map(), used = opt.used || [], cost = { n: 0, cut: false }; for (const t of T) sheets.has(t.sheet) ? sheets.get(t.sheet).push(t) : sheets.set(t.sheet, [t]);
     // 문자가 줄을 나눠 적었어도 경매에서는 한 건일 수 있다. 따로 맞는 것이 없을 때만 합쳐서 찾는다
     const merged = []; for (const l of L) { const m = merged.find((x) => x.grade === l.grade && x.price === l.price && x.variety === l.variety && (!x.wt || !l.wt || x.wt === l.wt)); m ? (m.boxes += l.boxes, m.from.push(L.indexOf(l)), m.wt ||= l.wt) : merged.push({ ...l, from: [L.indexOf(l)] }); }
     const sets = [L.map((l, i) => ({ ...l, from: [i] })), ...(merged.length < L.length ? [merged] : [])]; let part = 0;
     const scan = (set, priceOf) => { const out = []; for (const [sheet, list] of sheets) { const r = combine(set, classes(list, used, priceOf), cost); if (r.hit > part && r.hit < set.length) part = r.hit; for (const c of r.combos) out.push({ sheet, picks: c.map((w, i) => ({ lines: set[i].from, w })) }); if (cost.cut) break; } return out; };
     let hits = [], mode = "final", bundle = false; for (const set of sets) for (const m of ["final", "first"]) { if (hits.length || cost.cut) continue; if (m === "first" && !T.some((t) => t.first && t.first !== t.price)) continue; hits = scan(set, m === "final" ? (t) => t.price : (t) => t.first ?? t.price); mode = m; bundle = set !== sets[0]; }
-    base.checked = sheets.size; if (cost.cut) return { ...base, state: "AMBIGUOUS", why: "맞출 수 있는 경우가 너무 많아 끝까지 보지 못했습니다. 일부만 보고 맞는 거래라고 하지 않습니다" };
-    if (!hits.length) return { ...base, state: "NO_MATCH", part, why: part ? `한 묶음 안에서 ${L.length}줄 가운데 ${part}줄까지만 맞습니다` : "등급·상자 수·단가가 모두 맞는 거래가 없습니다" };
+    base.checked = sheets.size; if (cost.cut) return { ...base, state: "AMBIGUOUS", why: "일치할 수 있는 경우가 많아 전체를 확인하지 못했습니다. 거래를 특정하지 않습니다" };
+    if (!hits.length) return { ...base, state: "NO_MATCH", part, why: part ? `한 묶음 안에서 ${L.length}개 행 중 ${part}개 행만 일치합니다` : "등급·상자 수·단가가 모두 일치하는 거래가 없습니다" };
     const split = hits.some((h) => h.picks.some((p) => p.w.reduce((a, [, n]) => a + n, 0) > 1)), one = hits.length === 1 && hits[0].picks.every((p) => p.w.every(([c]) => hits[0].picks.flatMap((q) => q.w).filter(([d]) => d.k === c.k).reduce((a, [, n]) => a + n, 0) === c.n));
     // 한 건으로 맞았어도 같은 묶음에 여러 건을 합쳐 되는 경우가 있으면 알린다
     const c2 = { n: 0, cut: false, all: true }, priceOf = mode === "final" ? (t) => t.price : (t) => t.first ?? t.price, others = split ? [] : L.map((l) => [...new Set([...new Set(hits.map((h) => h.sheet))].flatMap((sh) => ways(l, classes(sheets.get(sh), used, priceOf), c2)).filter((w) => w.reduce((a, [, n]) => a + n, 0) > 1).map((w) => w[0][0].t.wt))]), alt = others.some((o) => o.length);
@@ -46,11 +46,11 @@ const Match = (() => {
     return { ...base, state: mode === "first" ? "PRICE_REVISED" : one ? (split ? "SPLIT_CANDIDATE" : "EXACT_CANDIDATE") : agree ? "COMMON_ATTRIBUTES" : "MULTIPLE_CANDIDATES", mode, one, split, alt, others, bundle, revised, agree, common,
       found: hits.map((h) => ({ picks: h.picks.map((p) => ({ lines: p.lines, parts: p.w.map(([c, n]) => ({ ids: c.ids, n, of: c.n, qty: c.qty, price: c.t.price, first: c.t.first ?? null, ...Object.fromEntries(ATTR.map((a) => [a, c.t[a]])), area: c.t.area || "", ship: c.t.ship || "" })) })), sheet: h.sheet })) };
   }
-  // 농가가 고른 후보를 줄마다의 연결과 경매 기록 값으로. 여기서 나온 것을 저장해야만 '확인 완료'가 된다
+  // 농가가 고른 후보를 줄마다의 연결과 경매내역 값으로. 여기서 나온 것을 저장해야만 '확인 완료'가 된다
   function confirm(hit, count, { at = "", day = "", uid }) {
     const out = [...Array(count)].map(() => ({ links: [], pub: null })); for (const p of hit.picks) { const a = p.parts, same = (k) => { const v = [...new Set(a.map((x) => x[k]))]; return v.length === 1 ? v[0] : null; }, links = a.map((x) => ({ g: uid(), ids: x.ids, n: x.n, qty: x.qty, day, at, sure: x.n === x.of })); for (const i of p.lines) out[i] = { links, pub: { ...Object.fromEntries(ATTR.map((k) => [k, same(k)])), price: same("price"), first: same("first"), at } }; } return out;
   }
-  // 연결한 뒤에 공공자료가 정정됐는지. 내 기록은 바꾸지 않고 다른 점만 알린다
+  // 연결한 뒤에 공공자료가 정정됐는지. 내 출하내역은 바꾸지 않고 다른 점만 알린다
   function recheck(s, trades) { if (!trades) return []; const m = new Map(trades.map((t) => [t.id, t])), out = []; for (const r of s.rows) for (const l of r.links || []) { const T = l.ids.map((i) => m.get(i)).filter(Boolean); if (T.length < l.n) { out.push({ row: r.id, kind: "gone" }); continue; } const p = [...new Set(T.map((t) => t.price))]; if (!p.includes(r.price)) out.push({ row: r.id, kind: "price", was: r.price, now: p.length === 1 ? p[0] : null }); } return out.filter((x, i) => out.findIndex((y) => y.row === x.row && y.kind === x.kind) === i); }
   return { STATE, ATTR, LIMIT, find, taken, confirm, recheck };
 })();

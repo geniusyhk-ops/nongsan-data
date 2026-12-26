@@ -6,7 +6,7 @@
 <meta name="description" content="전국 공영도매시장 경매가격을 품종·등급·중량까지 같은 조건으로 비교하고, 내 낙찰가격과 출하처별 실수령액을 확인하세요.">
 <meta name="robots" content="noindex"><link rel="canonical" href="./">
 <link rel="preload" href="../precise/data/index.json" as="fetch" crossorigin><link rel="preload" href="../precise/data/home.json" as="fetch" crossorigin>
-<link rel="stylesheet" href="../fonts/ui.css"><link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../fonts/ui.css"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="style.css"><script src="view.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">본문으로 바로 가기</a>
@@ -14,13 +14,14 @@
   <div class="wrap bar1">
     <a class="brand" href="./" data-go="./">농산물 시세</a>
     <form id="find" role="search"><input id="q" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hits" aria-label="품목·품종·시장·법인 검색" placeholder="예) 딸기, 가락시장, 가락 설향 2kg 특" autocomplete="off"><button class="main">검색</button><div id="hits" role="listbox" hidden></div></form>
-    <p id="fresh"></p><a id="favlink" href="?view=fav" data-go="?view=fav">★ 관심</a>
+    <nav class="gnav" aria-label="전체 메뉴"><a href="./" aria-current="page">농산물 시세</a><a href="../journal/#list">내 출하일지</a><a href="../journal/#farm">농장 관리</a><a href="../journal/#settings">설정</a></nav>
+    <a id="favlink" href="?view=fav" data-go="?view=fav">★ 관심 0</a>
   </div>
-  <nav aria-label="주요 메뉴"><div class="wrap navrow"><div id="menu"><a href="./">홈</a><a href="?view=list">농산물 시세</a><a href="?view=markets">시장별 시세</a><a href="?view=rank">시세 랭킹</a><a href="?view=stats">시세 분석</a><a href="?view=fav">관심 품목</a></div><details id="jmenu"><summary>내 출하일지</summary><div><a href="../journal/#quick">출하 기록하기</a><a href="../journal/#list">출하내역</a><a href="../journal/#stats">출하 성적</a><a href="../journal/#rate">전국 가격평가</a><a href="../journal/#farm">내 농장 설정</a><a href="../journal/#bring">데이터 가져오기</a><a href="../journal/#data">데이터 내보내기</a></div></details></div></nav>
+  <nav aria-label="세부 메뉴"><div class="wrap navrow"><div id="menu"><a href="./">전국 시세</a><a href="?view=list">품목별 시세</a><a href="?view=markets">시장별 시세</a><a href="?view=rank">시세 순위</a><a href="?view=stats">시세 분석</a><a href="?view=compare">품목 비교</a><a href="?view=fav">관심 품목</a></div><span class="gap"></span><span class="row"><p id="fresh"></p><button type="button" data-view-open>화면 설정</button></span></div></nav>
 </header>
 <main id="main" class="wrap">
   <script>/* 당일 경매가 나올 때면 자리를 미리 비워 아래 내용이 밀리지 않게 한다 */ { const m = document.currentScript.parentNode, d = m.dataset.day, n = new Date(Date.now() + 324e5), t = (k) => new Date(n - 864e5 * k).toISOString().slice(0, 10); if (d && t(0) > d && !(d >= t(1) && (n.getUTCDay() === 0 || n.getUTCHours() < 4))) m.classList.add("expect"); }</script>
-  <p id="newdata" class="alert" role="status" hidden><b>새 시세 자료가 나왔습니다.</b> <button type="button" class="link" data-act="reload">새로 고쳐 보기</button></p>
+  <p id="newdata" class="alert" role="status" hidden><b>새 시세 자료가 나왔습니다.</b> <button type="button" class="link" data-act="reload">다시 불러오기</button></p>
   <section id="live" aria-label="당일 경매"></section>
   <div id="page"></div>
   <div id="item" hidden>
@@ -31,14 +32,14 @@
     <div id="tabs" role="tablist" aria-label="분석"></div>
     <section id="tab" role="tabpanel"></section>
     <section id="long" aria-label="6개월 흐름"></section>
-    <section id="story" aria-label="시세 풀이"></section>
-    <section id="rel" aria-label="함께 볼 만한 시세"></section>
+    <section id="story" aria-label="시세 설명"></section>
+    <section id="rel" aria-label="관련 시세"></section>
     <section id="basis" aria-label="자료 기준과 출처"></section>
   </div>
 </main>
 <footer class="wrap"><p>자료: 한국농수산식품유통공사 전국 공영도매시장 경매원천정보(공공데이터포털). 가격은 참고용이며 실제 정산과 다를 수 있습니다.</p><p><a href="../">기존 농수산물 시세판(160일 정산 시세)</a></p></footer>
 <div id="pop" hidden></div><div id="tip" hidden></div><div id="toast" role="status" aria-live="polite"></div>
-<noscript><p class="wrap note">조건 고르기, 검색, 차트는 자바스크립트를 켜야 쓸 수 있습니다.</p></noscript>
-<script src="paths.js"></script><script src="../precise/source.js"></script><script src="../precise/calc.js"></script><script src="core.js"></script><script src="app.js"></script><script src="mine.js"></script><script src="pages.js"></script><script src="views.js"></script><script src="live.js"></script>
+<noscript><p class="wrap note">조건 선택, 검색, 차트는 자바스크립트를 사용해야 합니다.</p></noscript>
+<script src="paths.js"></script><script src="../precise/source.js"></script><script src="../precise/calc.js"></script><script src="core.js"></script><script src="app.js"></script><script src="mine.js"></script><script src="pages.js"></script><script src="views.js"></script><script src="compare.js"></script><script src="live.js"></script>
 </body>
 </html>

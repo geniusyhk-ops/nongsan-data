@@ -7,14 +7,14 @@ const Grade = (() => {
     { wt: 2, name: "1단 3×4", tiers: 1, nx: 3, ny: 4 }, { wt: 2, name: "1단 3×5", tiers: 1, nx: 3, ny: 5 }, { wt: 2, name: "1단 3×6", tiers: 1, nx: 3, ny: 6 },
     { wt: 1, name: "특", pgrade: "특", rank: 1 }, { wt: 1, name: "기형", pgrade: "기형", rank: 2 }, { wt: 1, name: "바라", pgrade: "바라", rank: 3 }] };
   const STATE = { auto: "자동 추천", user: "직접 선택", slip: "전표 규격", ok: "확인 완료", check: "재확인 필요", old: "가져온 규격" };
-  const MODE = { price: "같은 가격은 같은 규격", row: "줄마다 한 단계씩(기존 방식)" };
+  const MODE = { price: "같은 가격은 같은 규격", row: "행별 1단계씩" };
   const DETAIL = ["pgrade", "tiers", "nx", "ny", "packG", "packs", "cpack", "csort"];
   const kgOf = (r) => (r.wt > 0 ? (r.unit === "g" ? r.wt / 1000 : r.wt) : null), eq = (a, b) => a !== null && b !== null && Math.abs(a - b) < 1e-9;
   const defaults = (itemName) => (DEFAULTS[itemName] || []).map((x, i) => ({ unit: "kg", order: i + 1, itemName, builtin: true, ...x }));
   const byOrder = (a, b) => (a.order ?? 1e6) - (b.order ?? 1e6) || (a.created || "").localeCompare(b.created || "");
   // 이 줄에 쓸 수 있는 내 규격. 품종·법인을 적어 둔 규격은 그 품종·법인에만 쓴다
   const fits = (x, r) => x.use !== false && (x.itemName || "") === (r.itemName || "") && (!x.variety || x.variety === r.variety) && (!x.corpName || x.corpName === r.corpName) && eq(kgOf(x), kgOf(r));
-  // 가격순으로 붙일 차례. 법인·품종까지 맞춘 차례가 있으면 그것만, 없으면 넓은 것, 내 것이 없으면 품목의 기본값
+  // 가격순 추천 순서. 법인·품종까지 맞춘 차례가 있으면 그것만, 없으면 넓은 것, 내 것이 없으면 품목의 기본값
   function ladder(specs, r) {
     const own = specs.filter((x) => x.rank > 0 && fits(x, r)), near = (x) => (x.corpName ? 2 : 0) + (x.variety ? 1 : 0), top = Math.max(...own.map(near));
     const use = own.length ? own.filter((x) => near(x) === top) : defaults(r.itemName).filter((x) => x.rank && fits(x, r));

@@ -34,11 +34,37 @@ test("고른 범위의 상태와 다른 지역의 누락을 가른다", () => {
 const T8 = (o = {}) => ({ avg: { pct: 0, cover: 0.8, n: 7, skip: null }, volavg: { pct: 0, corps: 3, n: 7 }, peak: { n: 7, days: 4, hit: null, gap: 0 }, run: 0, runopen: false, ...o }), I8 = (name, amount, trend, more = {}) => ({ name, amount, fish: false, skip: null, trades: 100, kg: 1000, price: 1000, trend, ...more });
 test("브리핑: 근거와 연결이 있고 제외 품목·수산물·없는 특징은 말하지 않는다", () => {
   const home = { prev: "2026-12-23", sum: { items: 5, none: 1, up: 2, down: 2 }, items: { a: I8("배추", 9, T8({ avg: { pct: 25, cover: 0.7, skip: null }, run: 3 })), b: I8("감귤", 8, T8({ avg: { pct: -12, cover: 0.9, skip: null }, run: -4, peak: { n: 7, days: 5, hit: "low", gap: -1 } })), c: I8("비싼것", 99, T8({ avg: { pct: 500, cover: 0.1, skip: null } }), { skip: "거래가 적음(1건)" }), d: I8("고등어", 99, T8({ avg: { pct: 90, cover: 1, skip: null } }), { fish: true }), e: I8("무", 7, T8({ avg: { pct: 900, cover: 0.1, skip: "같은 규격으로 짝지은 물량이 10%뿐" } })) } }, L = K.brief(home), all = L.map((x) => x.text).join("\n");
-  A.match(all, /배추는 앞선 7거래일 평균보다 25\.0% 높습니다/); A.match(all, /감귤은 앞선 7거래일 평균보다 12\.0% 낮습니다/); A.match(all, /배추가 3거래일 이상 이어서 올랐습니다/); A.match(all, /감귤이 4거래일 이상 이어서 내렸습니다/); A.ok(!/비싼것|고등어|무는|거래량은|가장 높|모두 높/.test(all)); A.ok(L.every((x) => x.basis && (x.item || x.view))); A.ok(!/때문|전망|예상|오를 것|내릴 것/.test(all));
+  A.match(all, /배추는 앞선 7거래일 평균보다 25\.0% 높습니다/); A.match(all, /감귤은 앞선 7거래일 평균보다 12\.0% 낮습니다/); A.match(all, /배추가 3거래일 이상 연속 상승했습니다/); A.match(all, /감귤이 4거래일 이상 연속 하락했습니다/); A.ok(!/비싼것|고등어|무는|거래량은|가장 높|모두 높/.test(all)); A.ok(L.every((x) => x.basis && (x.item || x.view))); A.ok(!/때문|전망|예상|오를 것|내릴 것/.test(all));
   A.deepEqual(K.brief({ prev: null, items: {}, sum: null }), []);
 });
 test("정산자료 긴 흐름: g을 kg으로, 가중평균, 시장 하나, 0과 모르는 단위는 뺌", () => {
   const D8 = { "2026-10-01": { u: "kg", q: 1, a: 9e9, m: {} }, "2026-12-01": { u: "kg", q: 100, a: 100000, m: { 1: [40, 80000] } }, "2026-12-02": { u: "g", q: 300000, a: 600000, m: {} }, "2026-12-03": { u: "개", q: 5, a: 5, m: {} }, "2026-12-04": { u: "kg", q: 0, a: 0, m: {} }, "2026-12-05": { u: "kg", q: 100, a: 150000, m: { 1: [10, 10000] } } }, L = K.long(D8, 30);
   A.deepEqual(L.rows.map((r) => [r.d, r.kg, r.p]), [["2026-12-01", 100, 1000], ["2026-12-02", 300, 2000], ["2026-12-05", 100, 1500]]); A.equal(L.avg, 850000 / 500); A.deepEqual([L.low.p, L.high.p, L.now.p, L.below, L.short], [1000, 2000, 1500, 50, false]); A.deepEqual(L.months.map((m) => [m.month, m.kg, m.n]), [["2026-12", 500, 3]]);
   A.deepEqual(K.long(D8, 30, "1").rows.map((r) => r.p), [2000, 1000]); A.equal(K.long(D8, 30, "2"), null); A.equal(K.long({}, 30), null); A.equal(K.long(D8, 365).short, true);
+});
+
+// P0-08: 품목·품종 검색 순서와 표기. 실제 색인(precise/data/index.json)으로 검사하고, 기대값은 원자료의 이름으로 적는다
+test("P0-08 검색 순서: 품목 정확 > 품종 정확 > 품목+품종 > 별칭 > 부분 일치, 품종은 '품목 > 품종'으로 표기", () => {
+  const IX = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "../precise/data/index.json"), "utf8"));
+  const top = (q) => { const h = K.search(IX, q, C)[0]; return h ? K.label(h) : null; };
+  A.equal(top("딸기"), "딸기"); A.equal(top("설향"), "딸기 > 설향"); A.equal(top("딸기 설향"), "딸기 > 설향"); A.equal(top("설향 딸기"), "딸기 > 설향");
+  A.equal(top("죽향"), "딸기 > 죽향"); A.equal(top("금실"), "딸기 > 금실"); A.equal(top("홍로"), "사과 > 홍로"); A.equal(top("샤인머스캣"), "포도 > 샤인마스캇");
+  A.ok(top("부사").includes("부사"), "정확한 품종이 없으면 부분 일치로 보인다");
+  const order = K.search(IX, "설향", C).map((h) => h.s); A.deepEqual(order, [...order].sort((a, b) => a - b), "점수 순서");
+});
+
+test("관심 품목과 저장한 조회: 조건과 기간으로 나누고, 예전 저장본은 그대로 읽는다", () => {
+  const K = require("../next/core.js"), f = (s, more) => ({ id: "x", text: "딸기", s: { item: "08-04", unit: "auto", ...s }, seen: null, cur: null, ...more }), read = (favs) => K.clean({ favs }, ["08-04"], ["variety", "market", "trade"], {}, []).favs;
+  A.equal(K.isQuery({ cond: { variety: ["13"], trade: ["경매"] } }), false); A.equal(K.isQuery({ cond: { market: ["110001"] } }), true); A.equal(K.isQuery({ cond: {}, period: "30" }), true); A.equal(K.isQuery({ cond: {}, period: "last" }), false);
+  const old = f({ cond: { market: ["110001"] } }); A.deepEqual(read([old])[0], old);                       // 이름·기간이 없던 예전 모양
+  const now = f({ cond: {}, period: "custom", from: "2026-12-01", to: "2026-12-10" }, { name: "가락 특" }); A.deepEqual(read([now])[0], now);
+  for (const bad of [{ period: "custom", from: "2026-12-10", to: "2026-12-01" }, { period: "<b>" }, { period: 5 }]) A.equal(read([f({ cond: {}, ...bad })])[0].s.period, undefined); A.equal(read([f({ cond: {} }, { name: "가".repeat(60) })])[0].name, undefined);
+});
+test("품목 비교: 손으로 셈한 값과 같고, 모자란 값은 만들지 않는다", () => {
+  const K = require("../next/core.js"), D = (o) => Object.fromEntries(Object.entries(o).map(([d, [q, a]]) => [d, { q, a, u: "kg", m: {} }]));
+  const x = D({ "2026-12-10": [10, 1000], "2026-12-12": [10, 1100], "2026-12-20": [20, 2200], "2026-12-21": [10, 990] }), y = D({ "2026-12-12": [1, 5000], "2026-12-21": [1, 10000] });
+  const C = K.compare([{ id: "x", days: x }, { id: "y", days: y }, { id: "z", days: { "2026-12-21": { q: 3, a: 9, u: "개" } } }, { id: "w", days: {} }], 30), [a, b] = C.rows;
+  A.deepEqual(C.none, ["z", "w"]); A.equal(C.base, "2026-12-12"); A.equal(a.base, 110); A.equal(b.base, 5000); A.deepEqual([a.high.p, a.low.p, a.now.p], [110, 99, 99]); A.ok(Math.abs(a.change + 1) < 1e-9);          // 100원 → 99원
+  A.ok(Math.abs(a.week - ((3190 / 30 / (2100 / 20) - 1) * 100)) < 1e-9); A.equal(a.kgweek, 50); A.deepEqual([a.up, a.down, a.flat], [1, 1, 1]); A.ok(Math.abs(a.vol - 10) < 1e-9);          // +10%, 0%, −10%
+  A.equal(b.vol, null); A.ok(Math.abs(b.week - 100) < 1e-9); A.deepEqual(K.compare([{ id: "w", days: {} }], 30).rows, []); A.equal(K.compare([{ id: "x", days: x }], 1).rows[0].change, null);
 });

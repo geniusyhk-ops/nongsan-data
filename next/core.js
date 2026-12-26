@@ -6,11 +6,15 @@ const Core = (() => {
   const blank = () => ({ v: V, favs: [], recent: [], words: [], marks: [], home: null, last: null, costs: {}, prefs: { trade: "경매" } });
   const str = (x, n = 300) => typeof x === "string" && x.length < n, obj = (x) => x && typeof x === "object" && !Array.isArray(x);
   const seenOK = (x) => (obj(x) && str(x.day, 11) && str(x.per, 20) && Number.isFinite(x.v) ? { day: x.day, v: x.v, per: x.per, ...(str(x.at, 40) && { at: x.at }) } : null);
+  // 저장한 조회의 기간. 없으면 최신 거래일이다. 7단계까지의 저장본에는 없다
+  const DAY = /^\d{4}-\d\d-\d\d$/, span = (s) => (s.period === "custom" ? (DAY.test(s.from) && DAY.test(s.to) && s.from <= s.to ? { period: s.period, from: s.from, to: s.to } : {}) : /^(prev|7|30|90|180|365)$/.test(s.period) ? { period: String(s.period) } : {});
+  // 관심 품목은 품목·품종(과 거래 방식)만, 저장한 조회는 그 밖의 조건이나 기간이 있는 것. 예전 저장본도 이 기준으로 나누어 보인다
+  const isQuery = (s) => !!span(s).period || Object.keys(s.cond).some((k) => !["variety", "trade"].includes(k));
   // 저장본·가져온 파일은 믿지 않고 모양이 맞는 것만 받는다. items와 dims는 지금 아는 품목과 조건 이름
   function clean(o, items, dims, lines, pers) {
     const out = blank(); if (!obj(o)) return out;
     const cond = (c) => obj(c) && Object.entries(c).every(([k, v]) => dims.includes(k) && Array.isArray(v) && v.length <= 40 && v.every((x) => str(x)));
-    out.favs = (Array.isArray(o.favs) ? o.favs : []).filter((x) => obj(x) && str(x.id, 2000) && str(x.text) && obj(x.s) && items.includes(x.s.item) && cond(x.s.cond)).slice(0, 200).map((x) => ({ id: x.id, text: x.text, s: { item: x.s.item, cond: x.s.cond, unit: ["kg", "pack"].includes(x.s.unit) ? x.s.unit : "auto" }, seen: seenOK(x.seen), cur: seenOK(x.cur) }));
+    out.favs = (Array.isArray(o.favs) ? o.favs : []).filter((x) => obj(x) && str(x.id, 2000) && str(x.text) && obj(x.s) && items.includes(x.s.item) && cond(x.s.cond)).slice(0, 200).map((x) => ({ id: x.id, text: x.text, s: { item: x.s.item, cond: x.s.cond, unit: ["kg", "pack"].includes(x.s.unit) ? x.s.unit : "auto", ...span(x.s) }, ...(str(x.name, 41) && x.name && { name: x.name }), seen: seenOK(x.seen), cur: seenOK(x.cur) }));
     out.recent = (Array.isArray(o.recent) ? o.recent : []).filter((x) => obj(x) && str(x.url, 2000) && x.url.startsWith("?") && str(x.text)).slice(0, 12).map(({ url, text, at }) => ({ url, text, at: str(at, 20) ? at : "" }));
     out.words = (Array.isArray(o.words) ? o.words : []).filter((x) => obj(x) && str(x.name || "", 100)).slice(0, 8); out.marks = (Array.isArray(o.marks) ? o.marks : []).filter((x) => str(x, 10)).slice(0, 40);
     out.home = str(o.home, 2000) ? o.home : null; out.last = obj(o.last) && items.includes(o.last.item) && cond(o.last.cond) ? { item: o.last.item, cond: o.last.cond } : null;
@@ -37,29 +41,29 @@ const Core = (() => {
   // ── 자료 상태를 무엇이 문제이고 판단에 어떤 영향이 있는지로 풀어 쓴다. level: 3 심각, 2 주의, 1 알아 두기, 0 이상 없음 ──
   const SPEC = { variety: "품종", grade: "등급", size: "크기", pack: "포장" };
   function notices({ s, days, cond, names, day, newest, today, waiting = [] }) {
-    const out = [], put = (level, id, title, text) => out.push({ level, id, title, text }), used = (s?.days || []).filter((d) => days[d]), has = (m) => !cond.market?.length || cond.market.includes(m), short = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`;
-    if (!s?.trades) put(3, "none", "비교 가능한 거래 없음", "이 조건의 거래가 없어 가격을 낼 수 없습니다. 0원이라는 뜻이 아닙니다.");
+    const out = [], put = (level, id, title, text) => out.push({ level, id, title, text }), used = (s?.days || []).filter((d) => days[d]), has = (m) => !cond.market?.length || cond.market.includes(m), short = (d) => d.slice(5);
+    if (!s?.trades) put(3, "none", "비교 가능한 거래 없음", "이 조건의 거래가 없어 가격을 계산할 수 없습니다. 0원을 의미하지 않습니다.");
     const age = Math.round((Date.parse(today) - Date.parse(newest)) / 864e5);
     if (age > 3) put(3, "old", `${age}일 전 자료`, `마지막으로 수집한 날이 ${short(newest)}입니다. 지금 시세와 다를 수 있으니 출하 판단에 그대로 쓰지 마세요.`);
-    if (waiting.length) put(2, "failed", "마지막 수집 실패", `${waiting.slice(-3).map(short).join(", ")} 자료를 다 받지 못해 보여 주지 않습니다. 화면의 값은 그 전 거래일 것입니다.`);
+    if (waiting.length) put(2, "failed", "마지막 수집 실패", `${waiting.slice(-3).map(short).join(", ")} 자료 수집이 완료되지 않아 표시하지 않습니다. 화면의 값은 그 전 거래일 것입니다.`);
     const lost = [...new Set(used.flatMap((d) => days[d].missing.filter(has)))];
-    if (lost.length) put(3, "market", "일부 시장 자료 미확인", `${lost.slice(0, 4).map((m) => names[m]).join(", ")}${lost.length > 4 ? ` 외 ${lost.length - 4}곳` : ""} 자료를 받지 못했습니다. 거래량 합계와 전국 평균이 실제와 다를 수 있습니다.`);
+    if (lost.length) put(3, "market", "일부 시장 자료 미확인", `${lost.slice(0, 4).map((m) => names[m]).join(", ")}${lost.length > 4 ? ` 외 ${lost.length - 4}곳` : ""} 자료가 수집되지 않았습니다. 거래량 합계와 전국 평균이 실제와 다를 수 있습니다.`);
     const gone = cond.corp?.length ? [] : [...new Set(used.flatMap((d) => Object.entries(days[d].absent).filter(([m]) => has(m)).flatMap(([m, c]) => c.map((x) => `${names[m]} ${x}`))))];
     if (gone.length) put(2, "corp", "일부 법인 자료 미확인", `평소 거래하던 ${gone.slice(0, 2).join(", ")}${gone.length > 2 ? ` 외 ${gone.length - 2}곳` : ""}의 자료가 없습니다(휴업인지 누락인지 미확인). 거래량이 적게 보일 수 있습니다.`);
-    if (s?.trades && s.trades < 30) put(2, "few", `거래 건수 부족(${s.trades}건)`, "거래 한두 건에 평균이 크게 움직입니다. 참고로만 보세요.");
+    if (s?.trades && s.trades < 30) put(2, "few", `거래 건수 부족(${s.trades}건)`, "거래 1~2건에 따라 평균이 크게 달라질 수 있어 참고용입니다.");
     if (s?.shift > 0.01) put(2, "cancel", "취소 거래 확인 필요", `취소로 보이는 거래를 어떻게 보느냐에 따라 평균이 최대 ${(s.shift * 100).toFixed(1)}% 달라집니다.`);
     if (s?.badValid) put(s.badValid > s.trades * 0.05 ? 2 : 1, "bad", `금액이 맞지 않는 거래 ${s.badValid}건`, "원천자료의 단가×수량과 금액이 다릅니다. 평균은 원천의 금액으로 계산했습니다.");
     const mix = (s?.mixed || []).filter((k) => SPEC[k]).map((k) => SPEC[k]); if (s?.packs?.length > 1) mix.push("상자 무게");
-    if (s?.trades && mix.length) put(1, "mixed", `서로 다른 ${mix.slice(0, 2).join("·")} 혼합`, `${josa(mix.join("·"), "이가")} 다른 거래가 함께 들어 있습니다. 내 상자와 견주려면 같은 값으로 골라 주세요.`);
+    if (s?.trades && mix.length) put(1, "mixed", `서로 다른 ${mix.slice(0, 2).join("·")} 혼합`, `${josa(mix.join("·"), "이가")} 다른 거래가 포함되어 있습니다. 내 출하와 비교하려면 같은 조건을 선택해 주세요.`);
     if (used.some((d) => !days[d].settled)) put(1, "settle", "정정될 수 있는 자료", "거래일부터 8일 동안은 원천기관이 값을 고칠 수 있어 가격과 거래량이 조금 바뀔 수 있습니다.");
     if (!out.length) put(0, "ok", "최신 거래자료", "확인된 문제가 없습니다.");
     return out.sort((a, b) => b.level - a.level);
   }
 
-  // 고른 시장·법인의 자료가 온전한지와 다른 지역의 누락을 갈라 말한다. corpName은 고른 법인들의 이름. 전국을 보면 그 누락이 곧 이 결과의 문제다
+  // 선택한 시장·법인의 자료가 온전한지와 다른 지역의 누락을 갈라 말한다. corpName은 선택한 법인들의 이름. 전국을 보면 그 누락이 곧 이 결과의 문제다
   function scope({ used, days, cond, names, corpName = [] }) {
     const D = used.filter((d) => days[d]), mk = cond.market || [], where = mk.length ? mk.map((m) => names[m]).join("·") + (corpName.length ? " " + corpName.join("·") : "") : "전국", hit = [], far = new Set();
-    for (const d of D) { const x = days[d]; for (const m of x.missing) mk.length && !mk.includes(m) ? far.add(names[m] + " 전체") : hit.push(`${names[m]} 자료를 받지 못함`); for (const [m, list] of Object.entries(x.absent)) for (const c of list) { if (mk.length && !mk.includes(m)) far.add(names[m] + " " + c); else if (!corpName.length || corpName.includes(c)) hit.push(`${names[m]} ${c} 자료 없음`); else far.add(names[m] + " " + c); } }
+    for (const d of D) { const x = days[d]; for (const m of x.missing) mk.length && !mk.includes(m) ? far.add(names[m] + " 전체") : hit.push(`${names[m]} 자료 미수집`); for (const [m, list] of Object.entries(x.absent)) for (const c of list) { if (mk.length && !mk.includes(m)) far.add(names[m] + " " + c); else if (!corpName.length || corpName.includes(c)) hit.push(`${names[m]} ${c} 자료 없음`); else far.add(names[m] + " " + c); } }
     const bad = [...new Set(hit)]; return { where, ok: D.length > 0 && !bad.length, bad, far: [...far] };
   }
 
@@ -93,13 +97,13 @@ const Core = (() => {
   const pct = (x) => Math.abs(x).toFixed(1) + "%", num = (x) => Math.round(x).toLocaleString("ko");
   function brief(home) {
     const L = Object.entries(home.items).filter(([, v]) => !v.fish && !v.skip), out = [], T = (v) => v.trend || {}, top = (f) => L.filter(f).sort((a, b) => b[1].amount - a[1].amount), rest = (a) => (a.length > 1 ? ` 등 ${a.length}개 품목` : ""), add = (kind, text, basis, to) => out.push({ kind, text, basis, ...to }), s = home.sum;
-    if (s && home.prev) add("sum", `등락을 견줄 수 있는 농산물 ${s.items - s.none}개 가운데 ${s.up}개가 오르고 ${s.down}개가 내렸습니다.`, `같은 규격끼리 · 거래가 적거나 규격이 달라 견주지 못한 품목 ${s.none}개는 뺌`, { view: "?view=rank&sort=up" });
-    const avg = L.filter(([, v]) => T(v).avg && !T(v).avg.skip).sort((a, b) => T(b[1]).avg.pct - T(a[1]).avg.pct), hi = avg[0], lo = avg.at(-1), why = (v) => `같은 규격끼리 · 짝지은 물량 ${(T(v).avg.cover * 100).toFixed(0)}% · ${num(v.trades)}건 · kg당 ${num(v.price)}원`;
+    if (s && home.prev) add("sum", `등락을 비교할 수 있는 농산물 ${s.items - s.none}개 중 ${s.up}개가 상승하고 ${s.down}개가 하락했습니다.`, `같은 규격끼리 · 거래가 적거나 규격이 달라 비교하지 못한 품목 ${s.none}개는 제외`, { view: "?view=rank&sort=up" });
+    const avg = L.filter(([, v]) => T(v).avg && !T(v).avg.skip).sort((a, b) => T(b[1]).avg.pct - T(a[1]).avg.pct), hi = avg[0], lo = avg.at(-1), why = (v) => `같은 규격끼리 · 비교 가능 물량 ${(T(v).avg.cover * 100).toFixed(0)}% · ${num(v.trades)}건 · kg당 ${num(v.price)}원`;
     if (hi && T(hi[1]).avg.pct >= 10) add("avg", `${josa(hi[1].name, "은는")} 앞선 7거래일 평균보다 ${pct(T(hi[1]).avg.pct)} 높습니다.`, why(hi[1]), { item: hi[0] });
     if (lo && T(lo[1]).avg.pct <= -10) add("avg", `${josa(lo[1].name, "은는")} 앞선 7거래일 평균보다 ${pct(T(lo[1]).avg.pct)} 낮습니다.`, why(lo[1]), { item: lo[0] });
-    const vol = L.filter(([, v]) => T(v).volavg?.pct >= 20).sort((a, b) => T(b[1]).volavg.pct - T(a[1]).volavg.pct)[0]; if (vol) add("vol", `${vol[1].name} 거래량은 앞선 7거래일의 하루 평균보다 ${pct(T(vol[1]).volavg.pct)} 많았습니다.`, `평소에도 거래한 법인 ${T(vol[1]).volavg.corps}곳 기준 · ${num(vol[1].kg)}kg`, { item: vol[0] });
-    for (const [k, w] of [["high", "높았습니다"], ["low", "낮았습니다"]]) { const a = top(([, v]) => T(v).peak?.hit === k); const D = a.map(([, v]) => T(v).peak.days), lo = Math.min(...D), hi = Math.max(...D); if (a.length) add(k, `${a[0][1].name}${rest(a)}${a.length > 1 ? "의" : ""} 가격이 견줄 수 있었던 최근 ${lo === hi ? lo : `${lo}~${hi}`}거래일보다 모두 ${w}.`, `${a.slice(0, 5).map(([, v]) => v.name).join(", ")} · 앞선 6거래일 가운데 같은 규격으로 견줄 수 있는 날만 셈`, { view: "?view=stats#" + k }); }
-    for (const [sign, w, k] of [[-1, "내렸습니다", "down"], [1, "올랐습니다", "up"]]) { const a = top(([, v]) => T(v).run * sign >= 3), n = Math.min(...a.map(([, v]) => Math.abs(T(v).run))); if (a.length) add("run", `${josa(a[0][1].name + rest(a), "이가")} ${n}거래일 이상 이어서 ${w}.`, `${a.slice(0, 5).map(([, v]) => v.name).join(", ")} · 날마다 같은 규격끼리 비교`, { view: "?view=stats#run" + k }); }
+    const vol = L.filter(([, v]) => T(v).volavg?.pct >= 20).sort((a, b) => T(b[1]).volavg.pct - T(a[1]).volavg.pct)[0]; if (vol) add("vol", `${vol[1].name} 거래량은 이전 7거래일의 하루 평균보다 ${pct(T(vol[1]).volavg.pct)} 많았습니다.`, `평소에도 거래한 법인 ${T(vol[1]).volavg.corps}곳 기준 · ${num(vol[1].kg)}kg`, { item: vol[0] });
+    for (const [k, w] of [["high", "높았습니다"], ["low", "낮았습니다"]]) { const a = top(([, v]) => T(v).peak?.hit === k); const D = a.map(([, v]) => T(v).peak.days), lo = Math.min(...D), hi = Math.max(...D); if (a.length) add(k, `${a[0][1].name}${rest(a)}${a.length > 1 ? "의" : ""} 가격이 비교할 수 있었던 최근 ${lo === hi ? lo : `${lo}~${hi}`}거래일보다 모두 ${w}.`, `${a.slice(0, 5).map(([, v]) => v.name).join(", ")} · 앞선 6거래일 중 같은 규격으로 비교할 수 있는 날만 집계`, { view: "?view=stats#" + k }); }
+    for (const [sign, w, k] of [[-1, "하락했습니다", "down"], [1, "상승했습니다", "up"]]) { const a = top(([, v]) => T(v).run * sign >= 3), n = Math.min(...a.map(([, v]) => Math.abs(T(v).run))); if (a.length) add("run", `${josa(a[0][1].name + rest(a), "이가")} ${n}거래일 이상 연속 ${w}.`, `${a.slice(0, 5).map(([, v]) => v.name).join(", ")} · 날마다 같은 규격끼리 비교`, { view: "?view=stats#run" + k }); }
     return out;
   }
   // ── 정산자료(data/items)의 긴 흐름. days = {날짜: {a 금액, q 물량, u 단위, m: {시장: [물량, 금액]}}}. 품종·규격·거래 방식이 섞인 평균이다 ──
@@ -110,6 +114,16 @@ const Core = (() => {
     if (!rows.length) return null; const now = rows.at(-1), by = [...rows].sort((x, y) => x.p - y.p), kg = rows.reduce((s, r) => s + r.kg, 0), months = new Map();
     for (const r of rows) { const k = r.d.slice(0, 7), m = months.get(k) || { month: k, kg: 0, a: 0, n: 0, first: r.d }; m.kg += r.kg; m.a += r.a; m.n++; m.last = r.d; months.set(k, m); }
     return { rows, now, low: by[0], high: by.at(-1), avg: rows.reduce((s, r) => s + r.a, 0) / kg, below: rows.length > 1 ? (rows.filter((r) => r.p < now.p).length / (rows.length - 1)) * 100 : null, months: [...months.values()], short: all[0] > from, first: all[0] };
+  }
+  // ── 품목 비교. list = [{id, days}]. 정산자료의 하루 한 값으로만 셈하고 모자라면 null을 준다 ──
+  function compare(list, n) {
+    const none = [], ends = list.map((x) => Object.keys(x.days).sort().at(-1)).filter(Boolean).sort(), to = ends.at(-1), back = (k) => new Date(Date.parse(to) - 864e5 * k).toISOString().slice(0, 10), rows = [];
+    for (const { id, days } of list) {
+      const R = (to && long(days, 1e4)?.rows.filter((r) => r.d >= back(n - 1))) || []; if (!R.length) { none.push(id); continue; }
+      const part = (a, b) => { const w = R.filter((r) => r.d >= back(a) && r.d <= back(b)), kg = w.reduce((s, r) => s + r.kg, 0); return w.length ? { kg, p: w.reduce((s, r) => s + r.a, 0) / kg } : null; }, now7 = part(6, 0), old7 = part(13, 7), by = [...R].sort((x, y) => x.p - y.p), step = R.slice(1).map((r, i) => (r.p / R[i].p - 1) * 100), mean = step.reduce((s, x) => s + x, 0) / step.length;
+      rows.push({ id, rows: R, at: new Map(R.map((r) => [r.d, r])), n: R.length, now: R.at(-1), first: R[0], low: by[0], high: by.at(-1), change: R.length > 1 ? (R.at(-1).p / R[0].p - 1) * 100 : null, week: now7 && old7 ? (now7.p / old7.p - 1) * 100 : null, kgweek: now7 && old7 ? (now7.kg / old7.kg - 1) * 100 : null, kg: R.reduce((s, r) => s + r.kg, 0), vol: step.length > 2 ? Math.sqrt(step.reduce((s, x) => s + (x - mean) ** 2, 0) / (step.length - 1)) : null, up: step.filter((x) => x >= 0.05).length, down: step.filter((x) => x <= -0.05).length, flat: step.filter((x) => Math.abs(x) < 0.05).length });
+    }
+    const dates = [...new Set(rows.flatMap((r) => r.rows.map((x) => x.d)))].sort(), base = dates.find((d) => rows.every((r) => r.at.has(d))) || null; for (const r of rows) r.base = (base ? r.at.get(base) : r.first).p; return { rows, none, dates, base, from: dates[0], to: dates.at(-1) };
   }
   // ── 검색용 주소. 쪽이 따로 있는 화면은 /item/08-04/ 처럼 쓰고, 나머지 조건은 ?item=… 그대로다. 코드로 만들어 이름이 바뀌거나 같아도 주소가 겹치지 않는다 ──
   // cats = {분류 코드: 분류 이름}
@@ -125,6 +139,15 @@ const Core = (() => {
     if (a === "item" && b) return k ? (["variety", "market"].includes(k) && v ? q({ item: b, [k]: v, trade: "경매" }) : "") : q({ item: b, trade: "경매" });
     if (a === "list") return q({ view: a, ...(cats[b] && { cat: cats[b] }) }); if (a === "markets" || a === "stats") return q({ view: a }); if (a === "rank") return q({ view: a, sort: b || "up" }); return a === "market" && b ? q({ view: a, market: b }) : "";
   }
-  return { toPath, toQuery, brief, long, josa, KEY, OLD, V, blank, clean, read, visit, change, notices, scope, places, phrase, bare };
+  // 품목·품종 검색. calc.search의 점수(품목 정확 < 품종 정확 < 조합 < 부분)를 그대로 쓰고, 두 낱말이면 앞뒤를 바꿔서도 찾고, 별칭은 정식 이름으로 바꿔 찾는다
+  const ALIAS = { 샤인머스캣: "샤인마스캇", 샤인머스켓: "샤인마스캇" };
+  function search(index, q, calc, limit = 14) {
+    const w = String(q).trim().split(/\s+/).filter(Boolean), seen = new Map();
+    for (const x of [q, ...(w.length === 2 ? [w[1] + " " + w[0]] : [])]) for (const h of calc.search(index, ALIAS[x.replace(/\s/g, "")] || x, limit)) { const k = h.item + "/" + (h.variety || ""); if (!seen.has(k) || seen.get(k).s > h.s) seen.set(k, h); }
+    return [...seen.values()].sort((a, b) => a.s - b.s).slice(0, limit);
+  }
+  // 품종은 '품목 > 품종'으로 적어 품목 이름과 섞이지 않게 한다. 품목만 있으면 품목 이름
+  const label = (h) => (h.vname ? `${h.name} > ${h.vname}` : h.name);
+  return { toPath, toQuery, brief, long, compare, span, isQuery, josa, KEY, OLD, V, blank, clean, read, visit, change, notices, scope, places, phrase, bare, search, label };
 })();
 if (typeof module !== "undefined") module.exports = Core;

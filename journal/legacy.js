@@ -22,7 +22,7 @@ const Legacy = (() => {
   const usable = (e) => !!e.date && e.price > 0 && e.qty > 0;
   function convert(e) {
     const why = [], t = TIER[e.pack], wt = wtOf(e.pack), name = e.pack.replace(/^[\d.]+\s*kg\s*/, ""), grade = t ? t[0] : GRADE[name] ?? (/^(특|상|중|하|\d등|등외)$/.test(name) ? name : ""), c = CORP[e.corp];
-    if (wt === null) why.push("중량을 읽을 수 없음"); if (!grade) why.push(`경매등급을 정할 수 없음(${name || "이름 없음"})`); if (!e.date) why.push("날짜 없음"); if (!(e.price > 0) || !(e.qty > 0)) why.push("단가나 수량이 없음"); if (!c) why.push(`모르는 법인(${e.corp || "이름 없음"})`);
+    if (wt === null) why.push("중량을 읽을 수 없음"); if (!grade) why.push(`경매등급을 정할 수 없음(${name || "이름 없음"})`); if (!e.date) why.push("날짜 없음"); if (!(e.price > 0) || !(e.qty > 0)) why.push("단가나 수량이 없음"); if (!c) why.push(`확인할 수 없는 법인(${e.corp || "이름 없음"})`);
     return { e, wt, grade, spec: e.spec || (t ? t[1] : ""), corp: c?.[0] || "", corpName: c?.[1] || e.corp, why, ok: usable(e) };
   }
   // 하루·한 법인을 출하 한 건으로. 그 사이트에는 품종 칸이 없어 품종은 사용자가 확인한 값을 받는다

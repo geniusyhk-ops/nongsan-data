@@ -1,0 +1,19 @@
+﻿/* 공통 디자인 토큰. 시세 화면(next), 출하일지(journal), 기존 시세판(맨 위)이 함께 쓴다. 정의는 docs/design-tokens.md
+   글자 크기·표 밀도·고대비는 view.js가 <html>의 data-size·data-density·data-contrast로 켠다 */
+:root {
+  --k: 1; --row: 8px;
+  --t-page: calc(26px * var(--k)); --t-sec: calc(20px * var(--k)); --t-key: calc(28px * var(--k)); --t-menu: calc(17px * var(--k)); --t-body: calc(16px * var(--k)); --t-data: calc(16px * var(--k)); --t-num: calc(18px * var(--k)); --t-in: calc(17px * var(--k)); --t-btn: calc(16px * var(--k)); --t-help: calc(15px * var(--k));
+  --ctl: calc(40px * var(--k)); --ctl-s: calc(36px * var(--k)); --ctl-l: calc(46px * var(--k));
+  --brand: #146b4a; --deep: #0b4734; --soft: #e8f4ee; --bg: #f7f9f8; --card: #fff; --ink: #17251f; --sub: #475b52; --line: #d9e3dd; --edge: #7a8c84;
+  --up: #b3261e; --down: #1d4fbf; --warn: #854700; --warnbg: #fff6e5; --warnline: #b87a10; --bad: #a32020; --badbg: #fdeeee; --badline: #c25757; --mine: #b36a00;
+}
+html[data-size=lg] { --k: 1.125; } html[data-size=xl] { --k: 1.25; }
+html[data-density=compact] { --row: 4px; } html[data-density=roomy] { --row: 13px; }
+html[data-contrast=more] { --brand: #0a4f35; --deep: #062f20; --bg: #fff; --ink: #000; --sub: #1f2d27; --line: #6d7e76; --edge: #33433c; --up: #8f0000; --down: #0a318f; --warn: #5f3200; --warnline: #5f3200; --bad: #7d0000; --badline: #7d0000; }
+/* 화면 설정 창 */
+.viewset { display: grid; gap: 14px; } .viewset fieldset { border: 0; margin: 0; padding: 0; } .viewset legend { padding: 0 0 6px; font-weight: 700; } .viewset label { display: inline-flex; align-items: center; gap: 7px; margin-right: 18px; min-height: 36px; cursor: pointer; }
+dialog.viewdlg { border: 1px solid var(--edge); border-radius: 6px; padding: 20px 24px; width: min(480px, calc(100vw - 24px)); color: var(--ink); } dialog.viewdlg::backdrop { background: #17251f73; } dialog.viewdlg h2 { margin: 0 0 14px; } dialog.viewdlg .end { margin-top: 18px; text-align: right; }
+
+/* 사이트 공통 상위 메뉴: 농산물 시세 · 내 출하일지 · 농장 관리 · 설정 */
+.gnav { display: flex; gap: 2px; border: 0; } .gnav a { display: block; padding: 0 12px; line-height: var(--ctl); min-height: 0; border: 0; border-radius: 5px; font-size: var(--t-menu); font-weight: 700; color: var(--ink); text-decoration: none; white-space: nowrap; } .gnav a:hover { background: var(--soft); color: var(--brand); } .gnav a[aria-current] { background: var(--brand); color: #fff; }
+@media (max-width: 640px) { .gnav { overflow-x: auto; } .gnav a { padding: 0 9px; flex: none; } }

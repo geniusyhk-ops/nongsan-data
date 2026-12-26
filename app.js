@@ -20,7 +20,10 @@ const pct = (p, o) => (p > 0 && o > 0 ? (p / o - 1) * 100 : null);
 const change = (x) =>
   x == null
     ? "—"
-    : `<b class="${x > 0.05 ? "up" : x < -0.05 ? "down" : "neutral"}">${x > 0.05 ? "▲ +" : x < -0.05 ? "▼ −" : ""}${Math.abs(x).toFixed(1)}%</b>`;
+    : `<b class="${x > 0.05 ? "up" : x < -0.05 ? "down" : "neutral"}">${x > 0.05 ? "▲ " : x < -0.05 ? "▼ " : ""}${Math.abs(x) <= 0.05 ? "변동 없음" : Math.abs(x).toFixed(1) + "%"}</b>`;
+// 날짜는 2026-12-26 (토) 형식, 오늘은 한국시간 기준
+const dayOf = (d) => d + " (" + "일월화수목금토"[new Date(d + "T12:00:00+09:00").getDay()] + ")";
+const today = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
 const btn = (t, act, x = "", cls = "") =>
   `<button data-act="${act}" data-x="${esc(x)}" class="${cls}">${t}</button>`;
 const sel = (key, list, val) =>
@@ -65,6 +68,11 @@ const region = (x) => {
   return x;
 };
 [...mem.fav, ...mem.saved, mem.last].forEach(region);
+// 예전 글자 크기(px)와 선명한 화면은 공통 화면 설정(next/view.js)으로 한 번 옮긴다
+if (localStorage.getItem("nongsan.view") === null) {
+  View.set("size", mem.font >= 20 ? "xl" : mem.font >= 18 ? "lg" : "base");
+  if (mem.vivid) View.set("contrast", "more");
+}
 window.addEventListener("storage", (e) => {
   if (e.key === common && e.newValue) {
     try {
@@ -109,6 +117,7 @@ const init = {
   checked: [],
   from: "",
   to: "",
+  variety: "",
 };
 let s,
   items,
@@ -130,16 +139,29 @@ function read() {
   try {
     const params = new URLSearchParams(location.search);
     const direct = find(params.get("item"));
-    const raw = location.hash
-      ? JSON.parse(decodeURIComponent(location.hash.slice(1)))
-      : direct
-        ? {
-            id: direct.id,
-            cat: direct.cat,
-            mk: params.get("market") || "",
-            open: true,
-          }
-        : mem.last;
+    // 예전 주소는 #뒤에 조건 JSON을 담았다. 그대로 읽고, 새 주소는 쿼리 값을 읽는다
+    let legacy = null;
+    try {
+      legacy = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : null;
+    } catch {}
+    const fromQuery = [...params.keys()].some((k) => k !== "view")
+      ? {
+          id: direct?.id || "",
+          cat: direct?.cat || init.cat,
+          open: !!direct,
+          mk: params.get("market") || "",
+          pd: params.get("pd") || init.pd,
+          from: params.get("from") || "",
+          to: params.get("to") || "",
+          tab: params.get("tab") || init.tab,
+          part: params.get("part") || "",
+          unit: params.get("unit") || "",
+          u: params.get("u") || "",
+          query: params.get("q") || "",
+          variety: params.get("variety") || "",
+        }
+      : null;
+    const raw = legacy ?? fromQuery ?? mem.last;
     const v = { ...init };
     for (const k of Object.keys(v))
       if (
@@ -163,6 +185,7 @@ function read() {
       !groups.find((g) => g.id === v.cat)?.every.some((i) => i.id === v.id)
     )
       return { ...init };
+    if (v.variety && !(find(v.id)?.subs || []).some((x) => x.code === v.variety)) v.variety = "";
     if (v.part && !["g", "z", "p", "c"].includes(v.part[0])) v.part = "";
     if (v.part) v.mk = "";
     region(v);
@@ -177,12 +200,23 @@ function read() {
     return { ...init };
   }
 }
-const url = (o) => "#" + encodeURIComponent(JSON.stringify({ ...s, ...o }));
-function publicPath(state) {
+// 공유 주소: 기본값과 화면 상태(페이지·펼침·체크)는 뺀 조회 조건만 짧게 담는다
+function publicPath(state, view = V) {
   const q = new URLSearchParams();
-  if (state.id) q.set("item", state.id);
+  if (state.id && (state.open || !C)) q.set("item", state.id);
+  if (state.id && state.variety) q.set("variety", state.variety);
   if (state.mk) q.set("market", state.mk);
-  q.set("view", V);
+  if (state.pd !== init.pd) q.set("pd", state.pd);
+  if (state.pd === "custom") {
+    q.set("from", state.from);
+    q.set("to", state.to);
+  }
+  if (state.tab !== init.tab) q.set("tab", state.tab);
+  if (state.part) q.set("part", state.part);
+  if (state.unit) q.set("unit", state.unit);
+  if (state.u) q.set("u", state.u);
+  if (state.query) q.set("q", state.query);
+  q.set("view", view);
   return "./?" + q;
 }
 history.scrollRestoration = "manual";
@@ -199,7 +233,7 @@ function go(o, top = false) {
     { ...history.state, y: scrollY, t: $(".grid")?.scrollTop },
     "",
   );
-  history.pushState({ steps }, "", publicPath({ ...s, ...o }) + url(o));
+  history.pushState({ steps }, "", publicPath({ ...s, ...o }));
   Object.assign(s, o);
   render();
   if (top) scrollTo(0, 0);
@@ -213,7 +247,7 @@ onpopstate = (e) => {
 };
 const find = (id) => items.find((i) => i.id === id),
   mk = (k) => markets.find((m) => m.code === k)?.name || k || "전국";
-function pick(id, search = false) {
+function pick(id, search = false, variety = "") {
   const i = find(id);
   if (!i) return;
   mem.seen = [id, ...mem.seen.filter((x) => x !== id)].slice(0, 8);
@@ -224,6 +258,7 @@ function pick(id, search = false) {
   go(
     {
       id,
+      variety,
       cat: i.cat,
       unit: "",
       open: true,
@@ -240,34 +275,46 @@ function pick(id, search = false) {
 }
 const stale = (i) => (i.live ? "" : " · 최근 거래 " + i.last);
 const match = (i, q) =>
-  i.label?.includes(q) || i.subs?.some((x) => x.name?.includes(q));
+  q
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((t) => i.label?.includes(t) || i.subs?.some((x) => x.name?.includes(t)));
+// 검색 순서: 1 품목명 일치 · 2 품종명 일치 · 3 품목+품종 조합 · 5 부분 일치 (별칭 자료는 없다)
+// 품종 결과는 '딸기 > 설향'으로 보이고, 가격은 품목 전체 기준이다
+const hitsOf = (q) => {
+  const t = q.split(/\s+/).filter(Boolean), out = [];
+  if (!t.length) return out;
+  for (const i of items)
+    for (const c of [null, ...(i.subs || []).filter((x) => !["00", "99"].includes(x.code))]) {
+      const name = (c ? c.name : i.name) || "";
+      const rank = !c && name === q ? 1 : c && name === q ? 2 : c && t.length > 1 && t.includes(i.name) && t.includes(c.name) ? 3 : t.every((x) => name.includes(x)) ? 5 : 0;
+      if (rank)
+        out.push({ rank, i, v: !!c, x: c ? i.id + ":" + c.code : i.id, title: c ? i.name + " > " + c.name : i.label });
+    }
+  return out
+    .sort((a, b) => a.rank - b.rank || Number(!stale(b.i)) - Number(!stale(a.i)))
+    .slice(0, 30);
+};
 let idx = -1;
 function suggest() {
   const q = $("#q").value.trim(),
     box = $("#suggest");
   idx = -1;
-  const hits = items
-    .filter((i) => match(i, q))
-    .sort(
-      (a, b) =>
-        (b.name === q) - (a.name === q) ||
-        Number(b.name?.startsWith(q)) - Number(a.name?.startsWith(q)) ||
-        Number(!stale(b)) - Number(!stale(a)),
-    );
+  const hits = hitsOf(q);
   box.hidden = false;
   $("#q").setAttribute("aria-expanded", "true");
   $("#q").removeAttribute("aria-activedescendant");
   box.innerHTML = !q
     ? `<small>최근 검색</small> ${mem.terms.map((t) => btn(esc(t), "term", t)).join("") || "없음"} ${btn("기록 삭제", "forget")}<hr>최근 조회 ${recent()}`
     : hits
-        .map((i) =>
+        .map((h) =>
           btn(
-            `<strong>${i.label}</strong> <small>${i.group} · ${i.g} ${esc(i.subs?.find((t) => t.name?.includes(q))?.name || "")} · 품목 전체${stale(i)}</small>`,
+            `<strong>${esc(h.title)}</strong> <small>${h.i.group} · ${h.i.g} · ${h.v ? "품종 · 가격은 품목 전체 기준" : "품목 전체"}${stale(h.i)}</small>`,
             "hit",
-            i.id,
+            h.x,
           ),
         )
-        .join("") || "검색 결과가 없습니다. 이름 일부로 다시 검색하세요.";
+        .join("") || "검색 결과가 없습니다. 품목명의 일부로 다시 검색해 주세요.";
   box.setAttribute("role", q ? "listbox" : "group");
   box.querySelectorAll("[data-act=hit]").forEach((el, i) => {
     el.id = "option-" + i;
@@ -407,7 +454,7 @@ function board() {
     c: "직전 대비",
     w: "1주 대비",
     q: "출하량",
-    a: "거래금액",
+    a: "정산금액",
     ...(s.extra ? { hi: "최고가", lo: "최저가", diff: "차액(원)" } : {}),
   };
   return `<section id="board"><div class="pad"><div class="line"><h2>전국 시세 <em>${rows.length}개</em></h2><div>${btn("비교 " + s.checked.length, "compare")} ${btn("표 설정", "columns")} ${btn(s.wide ? "기본 보기" : "넓게", "wide")} ${btn("↓ CSV 저장", "csv", "board", "primary")}</div></div>
@@ -417,11 +464,11 @@ function board() {
    .slice((s.page - 1) * s.size, s.page * s.size)
    .map(
      (r) =>
-       `<tr data-act="pick" data-x="${r.id}" class="${r.id === s.id ? "selected" : ""}"><td>${star(r.id, true)}</td><td><input type="checkbox" aria-label="${r.label} 비교" data-check="${r.id}" ${s.checked.includes(r.id) ? "checked" : ""}> <a href="${esc(publicPath({ id: r.id, mk: s.mk }))}${url({ id: r.id, open: true, wide: false, part: "", unit: "" })}">${r.label}</a>${r.issue ? " · 검증 필요" : ""}</td><td><strong>${num(r.p)}</strong> <small>원/${r.u}</small></td><td>${change(r.c)}</td><td>${change(r.w)}</td><td>${qty(r)}</td><td>${money(r.a)}</td>${s.extra ? `<td>${num(r.hi)}</td><td>${num(r.lo)}</td><td>${num(r.diff)}</td>` : ""}</tr>`,
+       `<tr data-act="pick" data-x="${r.id}" class="${r.id === s.id ? "selected" : ""}"><td>${star(r.id, true)}</td><td><input type="checkbox" aria-label="${r.label} 비교" data-check="${r.id}" ${s.checked.includes(r.id) ? "checked" : ""}> <a href="${esc(publicPath({ ...s, id: r.id, open: true, part: "", unit: "", variety: "" }))}">${r.label}</a>${r.issue ? " · 검증 필요" : ""}</td><td><strong>${num(r.p)}</strong> <small>원/${r.u}</small></td><td>${change(r.c)}</td><td>${change(r.w)}</td><td>${qty(r)}</td><td>${money(r.a)}</td>${s.extra ? `<td>${num(r.hi)}</td><td>${num(r.lo)}</td><td>${num(r.diff)}</td>` : ""}</tr>`,
    )
    .join(
      "",
-   )}</tbody></table>${rows.length ? "" : "<p>거래 자료가 없습니다. 검색어나 단위를 바꿔 보세요.</p>"}</div>
+   )}</tbody></table>${rows.length ? "" : "<p>거래 자료가 없습니다. 검색어 또는 단위를 변경해 주세요.</p>"}</div>
  <div class="pad line">${sel(
    "size",
    [15, 30, 50, 100].map((x) => [x, x + "개씩"]),
@@ -446,7 +493,7 @@ function summary() {
     "하락률 1위",
     big.reverse().find((r) => r.c < 0),
     (r) => change(r.c),
-  )}${cell("거래금액 1위", all[0], (r) => money(r.a))}${btn(`<small>${current.name} 전국 거래규모</small><strong>${money(all.reduce((a, r) => a + r.a, 0))}</strong> ${all.length}개`, "cat", s.cat)}</section>`;
+  )}${cell("정산금액 1위", all[0], (r) => money(r.a))}${btn(`<small>${current.name} 전국 정산금액</small><strong>${money(all.reduce((a, r) => a + r.a, 0))}</strong> ${all.length}개`, "cat", s.cat)}</section>`;
 }
 
 let lastBoard = "",
@@ -623,15 +670,14 @@ async function render() {
   document.title =
     (item ? item.label + " " + scopeName(s) : current.name) +
     " 시세 | 농수산물 시세·출하량";
-  history.replaceState(history.state, "", publicPath(s) + url({}));
+  history.replaceState(history.state, "", publicPath(s));
+  View.remember();
   mem.last = { ...s };
   save();
-  document.documentElement.style.fontSize = mem.font + "px";
-  document.body.classList.toggle("vivid", !!mem.vivid);
   $("#q").value = s.query;
   $("#view").value = V;
   $("#nav").innerHTML =
-    `<div>${btn("전국 시세", "list")}${btn("품목 분석", "analysis")}${btn("관심 품목 " + mem.fav.length, "library")}${btn("출처·계산 기준", "info")}${btn("화면 설정", "settings")}</div><small>거래 기준 <b>${last}</b>　갱신 ${status.run_at || status.date}</small>`;
+    `<div>${btn("전국 시세", "list")}${btn("품목 분석", "analysis")}${btn("관심 품목 " + mem.fav.length, "library")}${btn("출처·계산 기준", "info")}<button type="button" data-view-open>화면 설정</button></div><small>거래 기준 <b>${dayOf(last)}</b>　갱신 ${status.run_at || status.date}</small>`;
   $("#cats").innerHTML =
     groups
       .map((g) =>
@@ -766,14 +812,18 @@ async function render() {
       " | 농수산물 시세·출하량";
     const dailyPartial = partial && ["p", "c", "z"].includes(field),
       comparisonPartial = partial && ["p", "c", "z"].includes(s.tab);
+    const vname = s.variety ? item.subs?.find((x) => x.code === s.variety)?.name || "" : "";
     const warning =
+      (vname
+        ? `<p role="note">${esc(vname)} 단독 시세를 제공할 수 없어 ${esc(item.name)} 전체 품종의 평균가격을 표시합니다. <a href="next/?item=${esc(item.id)}&variety=${esc(s.variety)}">${esc(vname)} 정밀 시세 보기</a></p>`
+        : "") +
       (missing
         ? `<p role="alert">일부 자료 누락 · ${missing} · 가능한 날짜만 집계합니다. ${btn("다시 시도", "retry")}</p>`
         : "") +
       (issues.length
         ? `<details class="warn"><summary>검증 필요 ${issues.length}일 · 원본 단위 유지</summary>${issues.map((r) => `<p>${r.d} · ${r.issue} · ${qty(r)} · ${num(r.a)}원</p>`).join("")}</details>`
         : "");
-    const filters = `<div class="line"><h2>${star(item.id)} ${item.label}</h2><div>${btn("조건 저장", "save")} ${btn("주소 복사", "share")} ${btn("초기화", "reset")}</div></div>
+    const filters = `<div class="line"><h2>${star(item.id)} ${vname ? esc(item.name) + " 전체 평균가격 [모든 품종 포함]" : item.label}</h2><div>${btn("조건 저장", "save")} ${btn("주소 복사", "share")} ${btn("초기화", "reset")}</div></div>
  <div class="filters">${sel(
    "id",
    current.every.map((r) => [r.id, r.label + (r.live ? "" : " · " + r.last.slice(2))]),
@@ -793,12 +843,12 @@ async function render() {
         .filter((r) => r.d <= shift(p.d, -n) && r.d >= shift(p.d, -n - 3))
         .at(-1);
     const metrics = p
-      ? `<div class="metrics"><div><small>${p.d} · ${esc(context)} 평균가${p.issue ? " (검증 필요)" : ""}</small><strong>${num(p.p)} <small>원/${unit}</small></strong></div><div><small>직전 ${pr?.d || "자료 없음"}</small><strong>${change(pct(p.p, pr?.p))}</strong>${pr ? (p.p > pr.p ? "+" : "") + num(p.p - pr.p) + "원" : ""}</div><div><small>출하량</small><strong>${qty(p)}</strong></div><div><small>정산금액</small><strong title="${p.a}원">${money(p.a)}</strong></div></div>`
+      ? `<div class="metrics"><div><small>${p.d} · ${esc(context)} 평균가${p.issue ? " (검증 필요)" : ""}</small><strong>${num(p.p)} <small>원/${unit}</small></strong></div><div><small>직전 ${pr?.d || "자료 없음"}</small><strong>${change(pct(p.p, pr?.p))}</strong>${pr ? num(p.p - pr.p) + "원" : ""}</div><div><small>출하량</small><strong>${qty(p)}</strong></div><div><small>정산금액</small><strong title="${p.a}원">${money(p.a)}</strong></div></div>`
       : records.length
-        ? "<p>저장 수량을 확인해야 합니다. 일별 시세에서 원본 금액을 확인하세요.</p>"
+        ? "<p>저장된 수량의 확인이 필요합니다. 일별 시세에서 원본 금액을 확인해 주세요.</p>"
         : missing
           ? "<p>자료 누락으로 해당 조건의 거래 여부를 확인할 수 없습니다.</p>"
-          : "<p>이 시장·기간의 거래 자료가 없습니다. 전국 또는 다른 기간을 선택하세요.</p>";
+          : "<p>이 시장·기간의 거래 자료가 없습니다. 전국 또는 다른 기간을 선택해 주세요.</p>";
     const daily = s.tab === "d",
       cmp = daily
         ? sortBy([...records], s.order, s.way)
@@ -956,7 +1006,7 @@ function plot() {
  ${pts
    .map(
      (r, j) =>
-       `${hidden.has(1) ? "" : `<path d="M${x(r.d)} ${h} v-${(h * r.q) / mq}" stroke="#a4d9c7" stroke-width="${Math.min(18, ((w - 140) / Math.max(1, (new Date(pts.at(-1).d) - new Date(pts[0].d)) / 86400000)) * 0.62)}"/>`}${
+       `${hidden.has(1) ? "" : `<path d="M${x(r.d)} ${h} v-${(h * r.q) / mq}" stroke="#5a9c86" stroke-width="${Math.min(18, ((w - 140) / Math.max(1, (new Date(pts.at(-1).d) - new Date(pts[0].d)) / 86400000)) * 0.62)}"/>`}${
          !j ||
          x(r.d) -
            x(
@@ -1029,6 +1079,7 @@ function plot() {
   svg.onmouseleave();
 }
 onresize = () => requestAnimationFrame(plot);
+addEventListener("viewchange", () => requestAnimationFrame(plot));
 
 function download(k) {
   const [title, cols, data, scope] = files[k];
@@ -1101,11 +1152,13 @@ document.onchange = (e) => {
       localStorage.setItem("nongsan.site.layout", v);
     } catch {}
     location.assign(
-      "./?view=" + v +
-        url({
-          wide: false,
+      publicPath(
+        {
+          ...s,
           open: v === "c" ? s.open || !!s.mk || !!s.part || !!s.query : true,
-        }),
+        },
+        v,
+      ),
     );
     return;
   }
@@ -1147,13 +1200,16 @@ document.onclick = async (e) => {
         return history.go(-history.state.steps);
       return go({ open: false }, true);
     case "pick":
-    case "hit":
-      return pick(x, a === "hit");
+    case "hit": {
+      const [id, variety = ""] = x.split(":");
+      return pick(id, a === "hit", variety);
+    }
     case "term":
       $("#q").value = x;
       $("#q").focus();
       return suggest();
     case "forget":
+      if (!confirm("최근 검색어와 최근 조회 기록, 마지막 조회 조건을 지웁니다. 관심 품목과 저장한 조회는 지워지지 않습니다.")) return;
       mem.terms = [];
       mem.seen = [];
       mem.last = null;
@@ -1218,7 +1274,7 @@ document.onclick = async (e) => {
             (r) =>
               `<p>${r.label}　<b>${num(r.p)}원/${r.u}</b>　${change(r.c)}　${qty(r)}　${money(r.a)}</p>`,
           )
-          .join("") || "품목명 옆 체크박스를 선택하세요.",
+          .join("") + (s.checked.length ? `<p><a href="next/?view=compare&items=${s.checked.slice(0, 4).map(esc).join(",")}">가격 흐름·변화율·변동성 비교</a>${s.checked.length > 4 ? " (앞의 4개 품목)" : ""}</p>` : "") || "품목명 옆의 확인란을 선택해 주세요.",
       );
     case "fav": {
       const fromBoard = !!b.closest("#board");
@@ -1272,34 +1328,20 @@ document.onclick = async (e) => {
     case "info":
       return modal(
         "출처와 계산 기준",
-        `<p>한국농수산식품유통공사 · 공영도매시장 정산자료</p><p>오늘 ${new Date().toLocaleDateString("ko")} · 수집 ${dates[0]} ~ ${last} (${dates.length}일)</p><p>평균가 = 정산 총금액 ÷ 총수량. 하루 중 거래금액이 가장 큰 단위만 수집합니다. 단위별로 정렬하며 상세는 선택 기간에서 마지막으로 거래된 단위를 기본으로 하며 단위별로 전환할 수 있습니다.</p><p>전국 표는 기준일 거래분, 분류 수는 최근 두 거래일 합집합입니다. 그 전에 거래된 품목은 검색과 품목 선택에서 찾을 수 있고 마지막 거래일을 함께 표시합니다. 등락률 순위와 등락률 정렬은 1천만원 이상만 포함합니다.</p><p>상세 직전은 기간 내 직전 거래, 1주·1개월·1년은 7·30·365일 전부터 앞쪽 3일 이내입니다. — 는 비교 불가 또는 미제공입니다. 빈 날짜는 휴장·미수집을 구분할 수 없습니다. 최근 며칠은 늦은 정산으로 값이 바뀔 수 있습니다.</p><p>시장·등급·산지·크기는 별도 집계로 교차 조회할 수 없습니다. 등급 구성이 다르면 가격 비교에 주의하세요. 품종 검색은 상위 품목으로 연결됩니다.</p><p id="privacy">개인정보 처리 안내 · 관심 품목, 최근 검색 및 화면 설정은 이 브라우저에 저장됩니다. 관심 품목 메뉴에서 기록을 지울 수 있습니다.</p>`,
+        `<p>한국농수산식품유통공사 · 공영도매시장 정산자료</p><p>오늘 ${dayOf(today())} · 수집 ${dates[0]} ~ ${last} (${dates.length}일)</p><p>평균가 = 정산 총금액 ÷ 총수량. 하루 중 거래금액이 가장 큰 단위만 수집합니다. 단위별로 정렬하며 상세는 선택 기간에서 마지막으로 거래된 단위를 기본으로 하며 단위별로 전환할 수 있습니다.</p><p>전국 표는 기준일 거래분, 분류 수는 최근 두 거래일 합집합입니다. 그 전에 거래된 품목은 검색과 품목 선택에서 찾을 수 있고 마지막 거래일을 함께 표시합니다. 등락률 순위와 등락률 정렬은 1천만원 이상만 포함합니다.</p><p>상세 직전은 기간 내 직전 거래, 1주·1개월·1년은 7·30·365일 전부터 앞쪽 3일 이내입니다. — 는 비교 불가 또는 미제공입니다. 빈 날짜는 휴장·미수집을 구분할 수 없습니다. 최근 며칠은 늦은 정산으로 값이 바뀔 수 있습니다.</p><p>시장·등급·산지·크기는 별도 집계로 교차 조회할 수 없습니다. 등급 구성이 다르면 가격 비교에 주의하세요. 품종을 검색하면 품목 전체 시세가 표시됩니다. 품종별 가격은 이 화면에 없습니다.</p><p id="privacy">개인정보 처리 안내 · 관심 품목, 최근 검색 및 화면 설정은 이 브라우저에 저장됩니다. 관심 품목 메뉴에서 기록을 삭제할 수 있습니다.</p>`,
       );
     case "settings":
-      return modal(
-        "화면 설정",
-        btn("글자 −", "font", -2) +
-          " " +
-          mem.font +
-          "px " +
-          btn("글자 +", "font", 2) +
-          btn("선명한 화면 " + (mem.vivid ? "끄기" : "켜기"), "vivid"),
-      );
-    case "font":
-      mem.font = Math.min(22, Math.max(14, mem.font + Number(x)));
-      return render();
-    case "vivid":
-      mem.vivid = !mem.vivid;
-      return render();
-    case "share":
+      return View.open();
+    case "share": {
+      const link = new URL(publicPath(s), location.href).href;
       try {
-        await navigator.clipboard.writeText(
-          location.href.split("#")[0] + url({}),
-        );
+        await navigator.clipboard.writeText(link);
         notice("조회 주소 복사 완료");
       } catch {
-        prompt("주소 복사", location.href.split("#")[0] + url({}));
+        prompt("주소 복사", link);
       }
       return;
+    }
     case "reset":
       return go({ ...init }, true);
     case "retry":
@@ -1308,7 +1350,7 @@ document.onclick = async (e) => {
       const from = $("#from").value,
         to = $("#to").value;
       if (!from || !to || from > to)
-        return alert("시작일과 종료일을 확인하세요.");
+        return alert("시작일과 종료일을 확인해 주세요.");
       dlg.close();
       return go({ from, to, pd: "custom", unit: "" });
     }
@@ -1402,7 +1444,8 @@ async function start() {
   });
   items = groups.flatMap((g) => g.every);
   s = read();
-  history.replaceState(history.state || {}, "", url({}));
+  history.replaceState(history.state || {}, "", publicPath(s));
+  View.remember();
   const q = $("#q"),
     box = $("#suggest");
   new MutationObserver(() => {
@@ -1450,5 +1493,5 @@ async function start() {
 start().catch((e) => {
   console.error(e);
   $("main").innerHTML =
-    '자료 로딩 실패 · 연결을 확인하세요. <a href="">다시 시도</a>';
+    '자료 로딩 실패 · 인터넷 연결을 확인해 주세요. <a href="">다시 시도</a>';
 });

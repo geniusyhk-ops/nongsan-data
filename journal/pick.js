@@ -1,4 +1,4 @@
-// 긴 고르기 칸(품목·품종·시장)에 검색을 붙인다. 원래 select는 눈에만 안 보이게 두고 값과 change를 그대로 쓰므로 저장하는 쪽은 바뀌지 않는다.
+// 긴 선택 칸(품목·품종·시장)에 검색을 붙인다. 원래 select는 눈에만 안 보이게 두고 값과 change를 그대로 쓰므로 저장하는 쪽은 바뀌지 않는다.
 // 시세 화면의 '내 출하 기록' 탭과 출하일지가 함께 쓴다. 이름은 전역에 남기지 않는다.
 (() => {
   const WHERE = "select:is([data-qh=item], [data-qh=variety], [data-qh=market], [data-sl=item], [data-sl=market], [data-pick=item], [data-pick=variety], [data-pick=market])", LONG = 20;
@@ -15,7 +15,7 @@
   function show(q = "") {
     const { sel, inp } = at, what = NAME[kind(sel)], self = [...sel.options].find((o) => o.value === "__"); L = find(sel, q); const n = L.length; hi = q ? (n ? 0 : -1) : L.findIndex((o) => o.v === sel.value);
     if (self) L.push({ v: "__", t: self.text, c: "" });
-    box.innerHTML = `<p>${n ? `${what} ${n}개${q ? "" : " · 이름이나 초성으로 찾기"}` : `'${esc(q)}'에 맞는 ${what}이 없습니다. 짧게 줄이거나 초성(예: ${what === "시장" ? "ㄱㄹ" : "ㄸㄱ"})으로 찾아보세요.`}</p><div role="listbox" id="pkl" aria-label="${what}">${L.map((o, i) => `<div role="option" id="pk${i}" data-pk="${i}"><b>${esc(o.t)}</b>${o.c && !o.t.includes(o.c) ? `<small>${esc(o.c)}</small>` : ""}</div>`).join("")}</div>`;
+    box.innerHTML = `<p>${n ? `${what} ${n}개${q ? "" : " · 이름이나 초성으로 찾기"}` : `'${esc(q)}' ${what} 검색 결과가 없습니다. 검색어를 줄이거나 초성(예: ${what === "시장" ? "ㄱㄹ" : "ㄸㄱ"})으로 검색해 주세요.`}</p><div role="listbox" id="pkl" aria-label="${what}">${L.map((o, i) => `<div role="option" id="pk${i}" data-pk="${i}"><b>${esc(o.t)}</b>${o.c && !o.t.includes(o.c) ? `<small>${esc(o.c)}</small>` : ""}</div>`).join("")}</div>`;
     box.hidden = false; box.scrollTop = 0; inp.setAttribute("aria-expanded", "true"); inp.setAttribute("aria-controls", "pkl"); live.textContent = n ? `${what} ${n}개` : `맞는 ${what} 없음`; place(); mark();
   }
   function place() {
