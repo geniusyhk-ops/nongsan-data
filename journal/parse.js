@@ -80,10 +80,10 @@ const Parse = (() => {
   // ── 표 읽기 ──
   // UTF-8로 읽히지 않으면 한국 엑셀의 CP949로 읽는다. 둘 다 아니면 알 수 없다고 한다
   function decode(buf) { const b = new Uint8Array(buf); if (b[0] === 0x50 && b[1] === 0x4b) throw Error("엑셀 파일입니다. 이름이 .xlsx인지 확인하세요"); if ((b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff)) return { text: new TextDecoder(b[0] === 0xff ? "utf-16le" : "utf-16be").decode(b), enc: "UTF-16" }; try { return { text: new TextDecoder("utf-8", { fatal: true }).decode(b), enc: b[0] === 0xef ? "UTF-8(BOM)" : "UTF-8" }; } catch { try { return { text: new TextDecoder("euc-kr", { fatal: true }).decode(b), enc: "CP949" }; } catch { throw Error("글자 저장 방식을 알 수 없는 파일입니다. 엑셀에서 'CSV UTF-8'로 다시 저장해 보세요"); } } }
-  function table(text, sep = "") {
+  function table(text, sep = "", keep = false) {      // keep = 빈 줄도 남긴다(원본 줄 번호를 말해야 할 때)
     const t = String(text).replace(/^﻿/, ""), first = t.split("\n", 12); sep ||= ["\t", ",", ";"].map((s) => [Math.max(...first.map((l) => l.split(s).length)), s]).sort((a, b) => b[0] - a[0])[0][1]; const rows = []; let row = [], cell = "", q = false, was = false;
     for (let i = 0; i < t.length; i++) { const c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; } else if (c === '"' && cell === "" && !was) q = was = true; else if (c === sep) { row.push(cell); cell = ""; was = false; } else if (c === "\n") { row.push(cell.replace(/\r$/, "")); rows.push(row); row = []; cell = ""; was = false; } else cell += c; }
-    if (q) throw Error("따옴표가 닫히지 않은 파일입니다"); if (cell !== "" || row.length) { row.push(cell.replace(/\r$/, "")); rows.push(row); } return rows.filter((r) => r.some((x) => clean(x) !== "")).map((r) => r.map((x) => x.replace(/^'(?=[=+\-@])/, "")));      // 우리가 내보낼 때 붙인 수식 방지 따옴표를 뗀다
+    if (q) throw Error("따옴표가 닫히지 않은 파일입니다"); if (cell !== "" || row.length) { row.push(cell.replace(/\r$/, "")); rows.push(row); } return rows.filter((r) => keep || r.some((x) => clean(x) !== "")).map((r) => r.map((x) => x.replace(/^'(?=[=+\-@])/, "")));      // 우리가 내보낼 때 붙인 수식 방지 따옴표를 뗀다
   }
   const FIELDS = { ref: ["출하번호", ["전표번호", "번호"]], shipDate: ["출하일", ["출하일자", "출하날짜", "발송일"]], auctionDate: ["경매일", ["경매일자", "거래일", "거래일자", "경락일", "경락일자", "낙찰일", "날짜", "일자", "판매일"]], market: ["시장", ["도매시장", "시장명", "출하처", "출하시장"]], corp: ["법인", ["도매법인", "법인명", "공판장", "청과"]], item: ["품목", ["품목명", "작물"]], variety: ["품종", ["품종명"]], grade: ["등급", ["등급명"]], size: ["크기", ["크기명", "과수"]], pack: ["포장", ["포장재", "포장명"]], wt: ["중량", ["무게", "단량", "단위중량", "규격", "상자무게", "중량(kg)"]], unit: ["단위", ["단위명"]], boxes: ["상자 수", ["상자", "수량", "박스", "박스수", "물량", "출하수량", "출하상자"]], sold: ["판매 상자", ["판매수량", "낙찰수량"]], price: ["단가", ["낙찰가", "경락가", "낙찰단가", "경락단가", "가격", "상자단가"]], amount: ["금액", ["판매금액", "낙찰금액", "총액", "매출", "출하금액"]], adjust: ["조정금액", []], trade: ["거래 방식", ["매매방법", "거래방법"]], status: ["상태", []], settled: ["실제 정산금액", ["정산금액", "정산액"]], settleDate: ["정산일", ["정산일자"]], paid: ["실제 입금금액", ["입금액", "입금금액"]], payDate: ["입금일", ["입금일자"]], fee: ["수수료", ["공판장 수수료", "상장수수료"]], transport: ["운송비", ["운임"]], rowMemo: ["줄 메모", []], memo: ["메모", ["비고", "적요"]] }, NEED = ["boxes"], NUMS = ["boxes", "sold", "price", "amount", "adjust", "settled", "paid", "fee", "transport"], DAYS = ["shipDate", "auctionDate", "settleDate", "payDate"];
   const flat = (s) => clean(s).replace(/[\s_·]/g, "").toLowerCase();
@@ -116,6 +116,6 @@ const Parse = (() => {
   const signature = (head) => head.map(flat).join("|");
   // 셀 여러 칸을 복사해 붙였을 때
   const cells = (text) => String(text).replace(/\r?\n$/, "").split(/\r?\n/).map((l) => l.split("\t"));
-  return { clean, toNum, toDay, toWt, namer, sms, SMS_STATE, headOf, ruleFor, decode, table, FIELDS, NEED, guessMap, headRow, lines, ships, signature, cells };
+  return { ALIAS, clean, toNum, toDay, toWt, namer, sms, SMS_STATE, headOf, ruleFor, decode, table, FIELDS, NEED, guessMap, headRow, lines, ships, signature, cells };
 })();
 if (typeof module !== "undefined") module.exports = Parse;
