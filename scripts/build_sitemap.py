@@ -1,4 +1,5 @@
 """검색엔진에 알릴 주소 목록(sitemap.xml)을 만든다. 거래가 충분한 품목·품종과 시장만 넣는다. 배포할 때 주소를 정해 한 번 돌린다.
+9단계부터 배포본의 사이트맵은 scripts/build_pages.cjs가 실제로 만든 쪽만 적는다. 이 파일은 쪽을 만들지 않는 ?item=… 주소 방식에만 쓴다.
 사용: python scripts/build_sitemap.py https://사이트주소/next/ 저장할파일.xml"""
 import json, sys, urllib.parse
 from pathlib import Path

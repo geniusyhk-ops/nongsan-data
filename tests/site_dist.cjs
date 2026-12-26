@@ -1,13 +1,7 @@
 // 배포 묶음(dist/) 시험: Cloudflare Pages처럼 _redirects·_headers·404.html을 지키는 작은 서버로 열고, 자료는 다른 주소(가짜 R2)에서 읽는다.
 //   NODE_PATH=... node tests/site_dist.cjs dist폴더 http://127.0.0.1:8821/public/ [캡처 폴더]
 const { chromium } = require("playwright"), A = require("node:assert/strict"), http = require("node:http"), fs = require("node:fs"), path = require("node:path"), [, , DIST, DATA, shots] = process.argv;
-const TYPE = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".txt": "text/plain", ".xml": "application/xml", ".svg": "image/svg+xml" };
-const rules = fs.readFileSync(path.join(DIST, "_redirects"), "utf8").trim().split("\n").map((l) => l.split(" ")), heads = {}; { let k; for (const l of fs.readFileSync(path.join(DIST, "_headers"), "utf8").split("\n")) if (/^\S/.test(l)) heads[(k = l)] = {}; else if (l.trim()) { const i = l.indexOf(":"); heads[k][l.slice(0, i).trim()] = l.slice(i + 1).trim(); } }
-const server = http.createServer((q, r) => {
-  const u = new URL(q.url, "http://x"), h = { ...heads["/*"] }, to = rules.find(([a]) => a === u.pathname); if (to) { r.writeHead(+to[2], { Location: to[1] + u.search }); return r.end(); }
-  let f = path.join(DIST, decodeURIComponent(u.pathname)), code = 200; if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, "index.html"); if (!fs.existsSync(f) || /^_/.test(path.basename(f))) { f = path.join(DIST, "404.html"); code = 404; }
-  r.writeHead(code, { ...h, "Content-Type": TYPE[path.extname(f)] || "application/octet-stream" }); r.end(fs.readFileSync(f));
-});
+const server = require("./dist_server.cjs")(DIST);
 let n = 0; const ok = (t, x = "") => console.log(`통과 ${++n}`, t, x);
 (async () => {
   await new Promise((s) => server.listen(0, "127.0.0.1", s)); const U = `http://127.0.0.1:${server.address().port}/`, get = async (k) => (await fetch(DATA + k)).json(), cur = await get("current.json"), ix = await get(`releases/${cur.release}/index.json`), home = await get(`releases/${cur.release}/home.json`);
@@ -17,14 +11,14 @@ let n = 0; const ok = (t, x = "") => console.log(`통과 ${++n}`, t, x);
 
   let p = await open(); A.ok((await text(p, "main")).includes((home.sum.amount / 1e8).toFixed(1) + "억원")); await shot(p, "홈_1366"); ok("홈이 맨 위 주소에서 열리고 값이 공개 자료와 같음", cur.day);
   A.ok(reqs.every((x) => x.startsWith(U) || x.startsWith(DATA)), "다른 곳으로 가는 요청"); A.ok(!reqs.some((x) => /precise\/data|data\/items|Pretendard/.test(x))); ok("요청은 화면 주소와 자료 주소뿐", reqs.length + "개");
-  for (const [v, sel] of [["list", "#ltable"], ["markets", ".mtab"], ["rank", "#page table"], ["stats", "#page table"], ["fav", "#page"]]) { await p.goto(`${U}?view=${v}`); await ready(p); A.ok(await p.locator(sel).first().isVisible(), v); await p.reload(); await ready(p); A.ok(p.url().includes("view=" + v)); } ok("다섯 화면: 바로 열기와 새로고침");
+  for (const [v, sel] of [["list", "#ltable"], ["markets", ".mtab"], ["rank", "#page table"], ["stats", "#page table"], ["fav", "#page"]]) { await p.goto(`${U}?view=${v}`); await ready(p); A.ok(await p.locator(sel).first().isVisible(), v); await p.reload(); await ready(p); A.ok(p.url().includes(v === "fav" ? "view=fav" : `/${v}/`)); } ok("다섯 화면: 바로 열기와 새로고침");
   const Q = "?item=08-04&variety=13&market=110001&period=7"; await p.goto(U + "next/" + Q); await ready(p); A.equal(new URL(p.url()).pathname, "/"); A.equal(new URL(p.url()).searchParams.get("variety"), "13"); ok("예전 /next/ 주소는 조건을 지킨 채 / 로 넘어감");
   const [d] = await Promise.all([p.waitForEvent("download"), p.locator("#trend [data-act=csv]").first().click()]); A.ok(fs.readFileSync(await d.path(), "utf8").split("\r\n").length > 3); ok("CSV", d.suggestedFilename());
   await p.locator("#long").scrollIntoViewIfNeeded(); await p.waitForSelector("#lplot svg"); A.ok(reqs.some((x) => x === `${DATA}s/${ix.sale}/08-04.json`)); ok("6개월 흐름도 자료 저장소에서 읽음");
-  await p.fill("#q", "양파"); await p.keyboard.press("Enter"); await ready(p); A.equal(ix.items[new URL(p.url()).searchParams.get("item")].name, "양파"); ok("검색");
-  A.equal(await p.locator("link[rel=canonical]").getAttribute("href").then((x) => x.startsWith("/?item=")), true); A.equal((await fetch(U + "sitemap.xml")).status, 200); A.match(await (await fetch(U + "sitemap.xml")).text(), /<loc>https:\/\/antspring\.com\/\?item=/); A.match(await (await fetch(U + "robots.txt")).text(), /Sitemap: https:\/\/antspring\.com\/sitemap\.xml/); ok("대표 주소, 사이트맵, robots.txt");
+  await p.fill("#q", "양파"); await p.keyboard.press("Enter"); await ready(p); A.equal(ix.items[new URL(p.url()).pathname.split("/")[2]].name, "양파"); ok("검색");
+  A.equal(await p.locator("link[rel=canonical]").getAttribute("href").then((x) => /^https:\/\/antspring\.com\/item\/[\w-]+\/$/.test(x)), true); A.equal((await fetch(U + "sitemap.xml")).status, 200); A.match(await (await fetch(U + "sitemap.xml")).text(), /<loc>https:\/\/antspring\.com\/item\/08-04\/<\/loc>/); A.match(await (await fetch(U + "robots.txt")).text(), /Sitemap: https:\/\/antspring\.com\/sitemap\.xml/); ok("대표 주소, 사이트맵, robots.txt");
   const before = errors.length; await p.goto(U + "nothing/here"); A.match(await text(p, "h1"), /없는 주소/); await p.click("a"); await ready(p); errors.splice(before); ok("없는 주소는 404와 홈 연결");
-  const old = await p.locator("footer a").last().getAttribute("href"); A.equal(old, "https://geniusyhk-ops.github.io/nongsan-data/"); ok("기존 시세판 연결은 기존 주소로");
+  const old = await p.locator("footer p a").last().getAttribute("href"); A.equal(old, "https://geniusyhk-ops.github.io/nongsan-data/"); ok("기존 시세판 연결은 기존 주소로");
   const c = await ctx(); let j = await page(c); await j.goto(U + "journal/#quick"); await j.waitForFunction(() => document.body.dataset.ready && ix && codes); A.ok((await text(j, "main")).length > 100); A.ok(reqs.some((x) => x.includes(`/releases/${cur.release}/codes.json`))); await shot(j, "출하일지_1366"); const link = await j.evaluate(() => [...document.querySelectorAll("a[href*='../next/']")].map((a) => a.href)[0]); A.ok(link); await j.goto(link); await ready(j); A.equal(new URL(j.url()).pathname, "/"); ok("출하일지와 시세 화면 사이 이동");
 
   // 다시 온 사람: 이름이 바뀌지 않은 파일은 다시 받지 않는다

@@ -1,42 +1,65 @@
-# 화면(HTML·JS·CSS·글꼴)을 Cloudflare Pages에 올린다. 시세 자료는 화면과 따로 갱신되므로 날마다 돌 필요가 없다.
+# 화면(HTML·JS·CSS·글꼴)과 품목·시장 쪽을 Cloudflare Pages에 올린다. 쪽에는 가격이 적혀 있으므로 새 자료가 공개될 때마다 다시 만든다.
 # 저장소 변수 SITE_READY가 true가 되기 전에는 아무것도 하지 않는다.
-# 필요한 Secrets: CLOUDFLARE_API_TOKEN(Pages 편집 권한만) CLOUDFLARE_ACCOUNT_ID    필요한 Variables: SITE_READY PAGES_PROJECT DATA_URL SITE_URL
+# 필요한 Secrets: CLOUDFLARE_API_TOKEN(Pages 편집 권한만) CLOUDFLARE_ACCOUNT_ID    필요한 Variables: SITE_READY PAGES_PROJECT DATA_URL SITE_URL    있으면 쓰는 것: PAGES_URL(지금 이용자가 보는 배포 주소)
 # 'main' 가지로 올린 것만 실제 주소에 나가고, 손으로 돌릴 때 preview를 고르면 시험 주소에만 올라간다.
 name: 화면 배포
 on:
   push:
     branches: [main]
-    paths: ["next/**", "journal/**", "precise/*.js", "fonts/**", "scripts/build_site.py", "scripts/build_sitemap.py", ".github/workflows/site.yml"]
+    paths: ["next/**", "journal/**", "info/**", "precise/*.js", "fonts/**", "scripts/build_site.py", "scripts/build_pages.cjs", ".github/workflows/site.yml"]
+  workflow_run:                 # 자료 공개가 끝나면 바로. 새 판이 없으면 만들지 않는다
+    workflows: ["경매원천 수집과 공개"]
+    types: [completed]
+    branches: [main]
   schedule:
-    - cron: "7 23 * * 0"        # 월요일 08:07. 사이트맵에 새 품목을 넣는다
+    - cron: "47 3 * * *"        # 12:47. 앞의 신호를 놓쳤을 때를 위한 확인
   workflow_dispatch:
     inputs:
       target: { description: "어디에", type: choice, options: [preview, main], default: preview }
 permissions:
   contents: read
+  issues: write                 # 실패를 이슈로 알린다
 concurrency:
   group: site
   cancel-in-progress: false
 jobs:
   site:
-    if: vars.SITE_READY == 'true'
+    if: vars.SITE_READY == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env: { DATA_URL: "${{ vars.DATA_URL }}", SITE_URL: "${{ vars.SITE_URL }}", PAGES_URL: "${{ vars.PAGES_URL || 'https://nongsan-3kr.pages.dev/' }}", PYTHONUTF8: "1" }
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with: { python-version: "3.14" }
+        with: { ref: "${{ github.event_name == 'workflow_run' && 'main' || github.ref }}" }
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
+      - name: 새 판이 있는지
+        id: now
+        run: node scripts/build_pages.cjs --data "$DATA_URL" --check "${PAGES_URL}pages.json"
+      - uses: actions/setup-python@v7
+        if: steps.now.outputs.same != 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        id: go
+        with: { python-version: "3.14" }
       - name: 계산 시험        # 틀린 계산이 배포되지 않게 한다
-        run: node --test tests/calc.test.cjs tests/core.test.cjs tests/grade.test.cjs tests/legacy.test.cjs tests/rate.test.cjs      # 나머지 둘은 화면 자료(precise/data)가 있어야 돈다
+        if: steps.go.outcome == 'success'
+        run: node --test tests/calc.test.cjs tests/core.test.cjs tests/pages.test.cjs tests/grade.test.cjs tests/legacy.test.cjs tests/rate.test.cjs      # 나머지 둘은 화면 자료(precise/data)가 있어야 돈다
       - name: 모으기
-        run: python scripts/build_site.py --data "$DATA_URL" --site "$SITE_URL" --out dist
-        env: { DATA_URL: "${{ vars.DATA_URL }}", SITE_URL: "${{ vars.SITE_URL }}", PYTHONUTF8: "1" }
+        if: steps.go.outcome == 'success'
+        run: |
+          python scripts/build_site.py --data "$DATA_URL" --site "$SITE_URL" --out dist
+          node scripts/build_pages.cjs --data "$DATA_URL" --site "$SITE_URL" --out dist --prev "${PAGES_URL}pages.json"
+      - name: 쪽 검사          # 제목 겹침, 끊긴 연결, 빈 쪽, 다른 계산과 다른 가격이 있으면 올리지 않는다
+        if: steps.go.outcome == 'success'
+        run: FILES_ONLY=1 node tests/pages_check.cjs dist "$DATA_URL"
       - name: 올리기            # 실패하면 앞선 배포가 그대로 쓰인다
+        if: steps.go.outcome == 'success'
         run: npx --yes wrangler@4.177.0 pages deploy dist --project-name "$PROJECT" --branch "${TARGET:-main}" --commit-dirty=true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PROJECT: ${{ vars.PAGES_PROJECT }}
           TARGET: ${{ inputs.target }}
+      - name: 알림
+        if: always() && inputs.target != 'preview'
+        env: { GH_TOKEN: "${{ github.token }}", TITLE: 화면 배포 실패, STATE: "${{ job.status }}" }
+        run: bash ops/notify.sh

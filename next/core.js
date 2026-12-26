@@ -111,6 +111,20 @@ const Core = (() => {
     for (const r of rows) { const k = r.d.slice(0, 7), m = months.get(k) || { month: k, kg: 0, a: 0, n: 0, first: r.d }; m.kg += r.kg; m.a += r.a; m.n++; m.last = r.d; months.set(k, m); }
     return { rows, now, low: by[0], high: by.at(-1), avg: rows.reduce((s, r) => s + r.a, 0) / kg, below: rows.length > 1 ? (rows.filter((r) => r.p < now.p).length / (rows.length - 1)) * 100 : null, months: [...months.values()], short: all[0] > from, first: all[0] };
   }
-  return { brief, long, josa, KEY, OLD, V, blank, clean, read, visit, change, notices, scope, places, phrase, bare };
+  // ── 검색용 주소. 쪽이 따로 있는 화면은 /item/08-04/ 처럼 쓰고, 나머지 조건은 ?item=… 그대로다. 코드로 만들어 이름이 바뀌거나 같아도 주소가 겹치지 않는다 ──
+  // cats = {분류 코드: 분류 이름}
+  function toPath(q, cats = {}) {
+    const [a, hash] = String(q).split("#"), p = new URLSearchParams(a), g = (k) => p.get(k) || "", only = (...k) => [...p.keys()].length === k.length && k.every((x) => p.has(x)), v = g("view"), end = hash ? "#" + hash : ""; let r = null;
+    if (v === "list" && only("view")) r = "list/"; else if (v === "list" && only("view", "cat")) { const c = Object.keys(cats).find((k) => cats[k] === g("cat")); r = c ? `list/${c}/` : null; } else if (["markets", "stats"].includes(v) && only("view")) r = v + "/";
+    else if (v === "rank" && (only("view") || only("view", "sort"))) r = `rank/${g("sort") || "up"}/`; else if (v === "market" && only("view", "market")) r = `market/${g("market")}/`;
+    else if (p.has("item") && g("trade") === "경매") { if (only("item", "trade")) r = `item/${g("item")}/`; else for (const k of ["variety", "market"]) if (only("item", k, "trade")) r = `item/${g("item")}/${k}/${g(k)}/`; }
+    return r && r + end;
+  }
+  function toQuery(path, cats = {}) {
+    const [, a, b, k, v, more] = decodeURIComponent(path).replace(/index\.html$/, "").split("/"), q = (o) => "?" + new URLSearchParams(o); if (!a || more) return "";
+    if (a === "item" && b) return k ? (["variety", "market"].includes(k) && v ? q({ item: b, [k]: v, trade: "경매" }) : "") : q({ item: b, trade: "경매" });
+    if (a === "list") return q({ view: a, ...(cats[b] && { cat: cats[b] }) }); if (a === "markets" || a === "stats") return q({ view: a }); if (a === "rank") return q({ view: a, sort: b || "up" }); return a === "market" && b ? q({ view: a, market: b }) : "";
+  }
+  return { toPath, toQuery, brief, long, josa, KEY, OLD, V, blank, clean, read, visit, change, notices, scope, places, phrase, bare };
 })();
 if (typeof module !== "undefined") module.exports = Core;

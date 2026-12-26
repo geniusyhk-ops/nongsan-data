@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>농산물 시세 · 전국 도매시장 경매가격</title>
 <meta name="description" content="전국 공영도매시장 경매가격을 품종·등급·중량까지 같은 조건으로 비교하고, 내 낙찰가격과 출하처별 실수령액을 확인하세요.">
-<meta name="robots" content="index,follow"><link rel="canonical" href="./">
+<meta name="robots" content="noindex"><link rel="canonical" href="./">
 <link rel="preload" href="../precise/data/index.json" as="fetch" crossorigin><link rel="preload" href="../precise/data/home.json" as="fetch" crossorigin>
 <link rel="stylesheet" href="../fonts/ui.css"><link rel="stylesheet" href="style.css">
 </head>
@@ -28,13 +28,14 @@
     <div id="tabs" role="tablist" aria-label="분석"></div>
     <section id="tab" role="tabpanel"></section>
     <section id="long" aria-label="6개월 흐름"></section>
+    <section id="story" aria-label="시세 풀이"></section>
     <section id="rel" aria-label="함께 볼 만한 시세"></section>
     <section id="basis" aria-label="자료 기준과 출처"></section>
   </div>
 </main>
 <footer class="wrap"><p>자료: 한국농수산식품유통공사 전국 공영도매시장 경매원천정보(공공데이터포털). 가격은 참고용이며 실제 정산과 다를 수 있습니다.</p><p><a href="../">기존 농수산물 시세판(160일 정산 시세)</a></p></footer>
 <div id="pop" hidden></div><div id="tip" hidden></div><div id="toast" role="status" aria-live="polite"></div>
-<noscript>이 화면은 자바스크립트가 필요합니다.</noscript>
-<script src="../precise/source.js"></script><script src="../precise/calc.js"></script><script src="core.js"></script><script src="app.js"></script><script src="mine.js"></script><script src="pages.js"></script><script src="views.js"></script>
+<noscript><p class="wrap note">조건 고르기, 검색, 차트는 자바스크립트를 켜야 쓸 수 있습니다.</p></noscript>
+<script src="paths.js"></script><script src="../precise/source.js"></script><script src="../precise/calc.js"></script><script src="core.js"></script><script src="app.js"></script><script src="mine.js"></script><script src="pages.js"></script><script src="views.js"></script>
 </body>
 </html>

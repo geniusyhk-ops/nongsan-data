@@ -34,10 +34,12 @@ function itemURL(p) {
   if (s.period === "custom" && !(s.from && s.to && s.from <= s.to)) s.period = "last"; return s;
 }
 const same = (a, b) => a.view === b.view && a.item === b.item && toURL({ ...a, tab: "market", focus: false }) === toURL({ ...b, tab: "market", focus: false });
+// 배포된 쪽(scripts/build_pages.cjs)에는 아래의 그리기 함수로 미리 만든 내용이 들어 있다. 같은 화면이면 자료를 다 받을 때까지 그대로 두고, 받은 뒤 다시 그린다
+let baked = $("#main").dataset.path; const isBaked = () => baked !== undefined && nice(pageURL(S)).replace("./", "") === baked;
 async function go(change, how = "push") {
   if (how === "push") history.replaceState({ y: scrollY }, ""); leave.abort(); leave = new AbortController();       // 뒤로 오면 보던 자리로. 떠난 화면이 받던 것은 멈춘다
   const old = S, was = old?.view; if (change.tab === "log" && old?.tab !== "log") logBack = { s: old, y: scrollY }; S = { ...S, ...change }; closePop(); tipOff();
-  if (how) history[how + "State"](null, "", pageURL(S)); drawMenu();
+  if (how) history[how + "State"](null, "", nice(pageURL(S))); drawMenu(); if (!isBaked()) baked = undefined; if (baked === undefined || $("#extra")?.dataset.built !== home.built) $("#extra")?.remove();
   if (S.view !== "item") { abort?.abort(); $("#item").hidden = true; if (was !== S.view || how === "push") scrollTo(0, 0); return drawPage(); }
   $("#page").innerHTML = ""; $("#item").hidden = false; if (was !== "item" || (S.focus && !old.focus)) scrollTo(0, 0);
   if (was !== "item" || !same(old, S)) { chart.zoom = chart.day = null; for (const t of Object.values(T)) { t.page = 1; t.checked.clear(); t.only = false; } dests = dests.filter((d) => d.edited && old?.item === S.item); }
@@ -64,15 +66,15 @@ function need(s, all = Object.keys(ix.items[s.item].days).sort()) {
   return all.filter((d) => d >= base || (d >= a && d <= b) || (d >= shift(ly, -3) && d <= shift(ly, 3))).reverse();
 }
 async function open() {
-  const was = abort, me = (abort = new AbortController()), item = S.item, days = need(S), jobs = [days.slice(0, 2), days.slice(2)].map((d) => load(item, d, me.signal)); jobs.forEach((j) => j.catch(() => {})); was?.abort();
-  if (!days.some((d) => tables.has(item + "/" + d))) { M = null; $("#head").innerHTML = `<h1>${esc(ix.items[item].name)}</h1>`; $("#sum").innerHTML = '<p class="wait">시세를 불러오는 중입니다…</p>'; $("#notice").innerHTML = $("#trend").innerHTML = $("#tabs").innerHTML = $("#tab").innerHTML = $("#basis").innerHTML = $("#long").innerHTML = $("#rel").innerHTML = ""; }
+  const was = abort, me = (abort = new AbortController()), item = S.item, days = need(S), keep = isBaked() && !M, jobs = [days.slice(0, 2), days.slice(2)].map((d) => load(item, d, me.signal)); jobs.forEach((j) => j.catch(() => {})); was?.abort();
+  if (!keep && !days.some((d) => tables.has(item + "/" + d))) { M = null; $("#head").innerHTML = `<h1>${esc(ix.items[item].name)}</h1>`; $("#sum").innerHTML = '<p class="wait">시세를 불러오는 중입니다…</p>'; $("#notice").innerHTML = $("#trend").innerHTML = $("#tabs").innerHTML = $("#tab").innerHTML = $("#basis").innerHTML = $("#long").innerHTML = $("#story").innerHTML = $("#rel").innerHTML = ""; }
   const still = () => S.item === item && S.view === "item";
   try {
-    await jobs[0]; if (still()) render(days.length > 2);
+    await jobs[0]; if (still() && !keep) render(days.length > 2);
     await jobs[1]; if (still()) render();
   } catch (e) {
     if (e.name === "AbortError" || me.signal.aborted) return;
-    if (!days.some((d) => tables.has(item + "/" + d))) { $("#sum").innerHTML = `<div class="empty"><p>자료를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</p>${btn("다시 불러오기", "retry", "", "main")}</div>`; }
+    if (!days.some((d) => tables.has(item + "/" + d))) { if (keep) return $("#notice").insertAdjacentHTML("afterbegin", `<p class="alert"><b>새 자료를 불러오지 못했습니다.</b> 아래는 이 쪽을 만들 때의 값입니다. ${btn("다시 불러오기", "retry", "", "link")}</p>`); $("#sum").innerHTML = `<div class="empty"><p>자료를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</p>${btn("다시 불러오기", "retry", "", "main")}</div>`; }
     else { await Promise.allSettled(days.filter((d) => flying.has(item + "/" + d)).map((d) => flying.get(item + "/" + d).p)); if (!still()) return; render(); $("#notice").insertAdjacentHTML("afterbegin", `<p class="alert"><b>일부 날짜를 불러오지 못했습니다.</b> 불러온 날짜만으로 계산했습니다(못 받은 날: ${days.filter((d) => !tables.has(item + "/" + d)).map(md).join(", ")}). ${btn("다시 불러오기", "retry", "", "link")}</p>`); }
   }
 }
@@ -108,23 +110,27 @@ const span = (a, b) => (a === b ? `${a}(${dow(a)})` : `${a} ~ ${b}`);
 
 // ── 그리기 ──
 function render(partial = false) {
-  M = model(partial); const f = S.focus && M.day; $("#top").hidden = !!f; $("#tabs").hidden = !!f; drawHead(); drawNotice(); if (!f) { drawSum(); if (M.day) drawTrend(); } drawTabs(); drawTab(); drawBasis(); if (!partial) { drawLong(); drawRel(); }
-  const v = S.cond.variety?.length === 1 ? " " + nameOf("variety", S.cond.variety[0]) : "", mk = S.cond.market?.length === 1 ? " " + ix.market_names[S.cond.market[0]] : "", name = M.item.name + v + mk;
+  M = model(partial); const f = S.focus && M.day; $("#top").hidden = !!f; $("#tabs").hidden = !!f; drawHead(); drawNotice(); if (!f) { drawSum(); if (M.day) drawTrend(); } drawTabs(); drawTab(); drawBasis(); if (!partial) { drawLong(); drawStory(); drawRel(); }
+  const name = shortName(), mk = S.cond.market?.length === 1 ? ix.market_names[S.cond.market[0]] : "", twin = Object.values(ix.items).filter((x) => x.name === M.item.name && x.auc).length > 1 ? `(${M.item.cat})` : "";
   const p = new URLSearchParams({ item: S.item }); for (const k of ["variety", "market"]) if (S.cond[k]?.length === 1) p.set(k, S.cond[k][0]); p.set("trade", S.cond.trade?.[0] === "경매" ? "경매" : "all");
-  meta(`${name} 도매시장 ${tradeText(S.cond)} 시세 ${M.day || ""}`, `${name} 도매시장 가격. ${M.day ? `${M.day} ${tradeText(S.cond)} 평균 ${won(M.v(M.head))}(${M.per}), ${n0(M.head.trades)}건.` : ""} 등급·크기·포장까지 같은 조건으로 시장과 법인을 비교합니다.`, "?" + p, Object.keys(S.cond).some((k) => !["variety", "market", "trade"].includes(k)) || S.period !== "last" || S.tab !== "market");
+  meta(`${name}${twin} 시세·도매가격 - ${mk || "전국"} 도매시장 ${tradeText(S.cond)}`, `${mk ? mk + " " : ""}${name}${twin} 도매가격. ${M.day ? `${M.day} ${tradeText(S.cond)} 평균 ${won(M.v(M.head))}(${M.per}), ${n0(M.head.trades)}건.` : ""} 등급·크기·포장까지 같은 조건으로 시장과 법인을 비교합니다.`, "?" + p, Object.keys(S.cond).some((k) => !["variety", "market", "trade"].includes(k)) || S.period !== "last" || S.tab !== "market");
   if (!partial && M.day) {
     mem.last = { item: S.item, cond: S.cond }; const url = toURL({ ...S, tab: "market", focus: false, mode: "all" }), text = condText(); mem.recent = [{ url, text, at: M.day }, ...mem.recent.filter((r) => r.text !== text)].slice(0, 12);
     const i = mem.favs.findIndex((x) => x.id === favId(S)); if (i >= 0 && S.period === "last") mem.favs[i] = Core.visit(mem.favs[i], snap(), new Date().toISOString()); save();
   }
 }
-function meta(title, text, url, hide) { document.title = `${title} | 농산물 시세`; $("meta[name=description]").content = text; $("link[rel=canonical]").href = location.pathname + url; $("meta[name=robots]").content = hide ? "noindex,follow" : "index,follow"; }
+// 대표 주소는 쪽이 있는 주소만 가리킨다. 쪽이 없는 조건은 검색에 내지 않는다. 제목에는 날짜를 넣지 않는다(날마다 바뀌는 제목을 검색엔진이 낮게 본다)
+function meta(title, text, url, hide) {
+  const u = nice(url || "./"), own = !PAGES.size || !u.startsWith("?"); document.title = `${title} | 농산물 시세`; $("meta[name=description]").content = text;
+  $("link[rel=canonical]").href = Source.site ? Source.site + (u === "./" ? "" : u) : new URL(u, document.baseURI).href; $("meta[name=robots]").content = hide || !own ? "noindex,follow" : "index,follow";
+}
 const favId = (s) => JSON.stringify([s.item, Object.keys(Calc.DIMS).filter((k) => s.cond[k]).map((k) => [k, [...s.cond[k]].sort()])]), isFav = () => mem.favs.some((x) => x.id === favId(S)), badge = (n) => { const w = n[0], k = n.filter((x) => x.level).length; return btn(`${w.title}${k > 1 ? ` 외 ${k - 1}` : ""}`, "why", "", "st l" + w.level, 'title="자료 상태 설명 보기"'); };
 function drawHead() {
   const len = (Date.parse(M.newest) - Date.parse(block(M.newest)[0])) / 864e5 + 1, open = more || MORE.some((k) => S.cond[k] && (k !== "trade" || tradeKey(S.cond) === "other")), tk = tradeKey(S.cond), t = Calc.options(M.scope, S.cond, "trade"), count = (list) => (list ? list.reduce((a, x) => a + (t.get(x)?.trades || 0), 0) : [...t.values()].reduce((a, x) => a + x.trades, 0));
   const f = (k) => { const v = S.cond[k] || []; return `<span class="fx">${btn(`${Calc.DIMS[k]} ${v.length ? `<b>${esc(nameOf(k, v[0]))}${v.length > 1 ? ` 외 ${v.length - 1}` : ""}</b>` : "전체"}`, "pop", k, "f" + (v.length ? " on" : ""), `aria-haspopup="dialog" title="${esc(v.map((x) => nameOf(k, x)).join(", "))}"`)}${v.length ? btn("×", "clear", k, "x", `aria-label="${Calc.DIMS[k]} 조건 해제"`) : ""}</span>`; };
   const vn = S.cond.variety?.map((v) => nameOf("variety", v)).join("·");
   const lean = S.focus && S.tab === "mine" && M.packOK && M.day && !more;      // 평가 화면은 아래 '비교 조건'에서 고르므로 같은 조건 줄을 되풀이하지 않는다
-  $("#head").innerHTML = `<p class="crumb"><a href="?view=list" data-go="?view=list">농산물 시세</a> › <a href="?view=list&amp;cat=${encodeURIComponent(M.item.cat)}" data-go="?view=list&amp;cat=${encodeURIComponent(M.item.cat)}">${esc(M.item.cat)}</a> › ${vn ? `${itemLink(S.item, esc(M.item.name))} › ${esc(vn)}` : esc(M.item.name)}</p><div class="row"><h1>${esc(M.item.name)}${vn ? " " + esc(vn) : ""}</h1><span class="sub">${esc(condParts({ ...S.cond, variety: undefined }, nameOf).join(" · "))}${M.day ? ` · ${M.day}(${dow(M.day)})` : ""}</span><span class="gap"></span>${btn(isFav() ? "★ 관심 해제" : "☆ 관심 등록", "fav", "", "", `aria-pressed="${isFav()}"`)}${lean ? btn("조건 모두 보기", "more") : ""}${btn("주소 복사", "share")}</div>${lean ? "" : `
+  $("#head").innerHTML = `<p class="crumb">${goA("./", "홈")} › ${goA("?view=list", "농산물 시세")} › ${goA("?view=list&cat=" + encodeURIComponent(M.item.cat), esc(M.item.cat))} › ${vn ? `${itemLink(S.item, esc(M.item.name))} › ${esc(vn)}` : esc(M.item.name)}</p><div class="row"><h1>${S.cond.market?.length === 1 ? esc(ix.market_names[S.cond.market[0]]) + " " : ""}${esc(M.item.name)}${vn ? " " + esc(vn) : ""} 시세</h1><span class="sub">${esc(condParts({ ...S.cond, variety: undefined }, nameOf).join(" · "))}${M.day ? ` · ${M.day}(${dow(M.day)})` : ""}</span><span class="gap"></span>${btn(isFav() ? "★ 관심 해제" : "☆ 관심 등록", "fav", "", "", `aria-pressed="${isFav()}"`)}${lean ? btn("조건 모두 보기", "more") : ""}${btn("주소 복사", "share")}</div>${lean ? "" : `
   <div class="row filters"><select data-key="period" aria-label="조회 기간">${opt(["last", "prev", "7", "30", "90", "180", "365", "custom"].map((k) => [k, +k > len ? `${PERIODS[k]} (${len}일치만 확보)` : PERIODS[k], +k > len]), String(S.period))}</select>${S.period === "custom" ? `<input type="date" data-key="from" aria-label="시작일" value="${S.from}" max="${M.newest}"><input type="date" data-key="to" aria-label="끝일" value="${S.to}" max="${M.newest}">` : ""}${MAIN.map(f).join("")}<span class="seg" role="group" aria-label="거래 방식">${Object.entries(TRADES).map(([k, [name, list]]) => btn(name, "trade", k, "", `aria-pressed="${tk === k}" title="${n0(count(list))}건"`)).join("")}</span>${btn(open ? "상세 접기" : "상세 조건", "more", "", "", `aria-expanded="${open}"`)}${Object.keys(S.cond).some((k) => k !== "trade") || S.period !== "last" ? btn("초기화", "reset", "", "link") : ""}</div>${open ? `<div class="row filters">${MORE.map(f).join("")}</div>` : ""}`}`;
 }
 const whyNone = (d) => { const x = ix.days[d]; if (!x) return "수집하지 않은 날짜라 거래가 있었는지 알 수 없습니다"; const mk = S.cond.market || Object.keys(ix.market_names); if (mk.some((m) => x.missing.includes(m))) return "일부 시장을 받지 못한 날입니다"; if (mk.every((m) => x.closed.includes(m))) return "시장에 거래가 없던 날입니다(휴장으로 보이지만 공식 확인은 아님)"; return "시장은 열렸지만 이 조건의 거래가 없습니다"; };
@@ -362,7 +368,7 @@ function addFav() { const id = favId(S), at = mem.favs.findIndex((x) => x.id ===
 
 function drawBasis() {
   const used = M.day ? M.stat.days : [], d = M.day && ix.days[M.day], s = M.stat;
-  $("#basis").innerHTML = `<details ${M.openBasis ? "open" : ""}><summary><b>자료 상태와 기준</b> · 기준 거래일 ${M.day || "없음"} · 화면 자료 갱신 ${ix.built.replace("T", " ")}${d ? `` : ""}</summary>${d ? `<ul class="notes">${M.notes.map((n) => `<li><span class="st l${n.level}">${esc(n.title)}</span><span>${esc(n.text)}</span></li>`).join("")}</ul><dl><dt>고른 범위<dd>${scopeText(scopeOf(s, S.cond))}<dt>거래 방식<dd>${tradeText(S.cond)}. 경매·정가수의·정가수의(예약형)·전자거래·자기계산을 원천자료의 표기대로 나눕니다</dd><dt>수집과 갱신<dd>마지막 수집 확인 ${d.collected.replace("T", " ")} · 내용이 마지막으로 바뀐 때 ${d.changed.replace("T", " ")} · ${d.settled ? "정정될 수 있는 기간(8일)이 지난 자료" : "아직 정정될 수 있음(거래일부터 8일)"}</dd><dt>계산에 쓴 거래<dd>유효 거래 ${n0(s.trades)}건 (${used.length}거래일). 제외: 취소로 추정한 거래 ${s.presumed}건, 음수(취소·정정) ${s.negative}건, 수량·단가 0 ${s.zero}건</dd><dt>가격 계산<dd>평균 = 유효 거래 금액 합 ÷ 물량 합. 음수까지 모두 더한 원천 순액 평균은 kg당 ${won(s.net.perKg)}이며 정산 규모를 볼 때만 씁니다</dd><dt>단위 환산<dd>g·kg·톤만 kg으로 바꿉니다. 상자 무게가 섞이면 상자당 값을 내지 않습니다${s.noKg ? `. 바꿀 수 없는 거래 ${s.noKg}건은 kg당 계산에서 뺐습니다` : ""}</dd><dt>확보 기간<dd>${M.block[0]} ~ ${M.block[1]} 연속${M.year ? `, 전년 비교용 ${M.year}` : ""}. 이 밖의 기간은 정밀 자료가 없습니다</dd></dl>` : ""}<dl><dt>출처<dd>${esc(ix.source)}, 공공데이터포털. 경매 한 건씩의 원천자료(katOrigin)이며, 기존 시세판이 쓰는 정산정보(katSale)와는 집계 범위가 달라 숫자를 이어 붙이지 않습니다. 160일 치 정산 시세는 <a href="../">기존 시세판</a>에서 볼 수 있습니다.</dd></dl>${M.day ? btn("계산 결과 JSON 저장", "json") : ""}</details>`;
+  $("#basis").innerHTML = `<details ${M.openBasis ? "open" : ""}><summary><b>자료 상태와 기준</b> · 기준 거래일 ${M.day || "없음"} · 화면 자료 갱신 ${ix.built.replace("T", " ")}${d ? `` : ""}</summary>${d ? `<ul class="notes">${M.notes.map((n) => `<li><span class="st l${n.level}">${esc(n.title)}</span><span>${esc(n.text)}</span></li>`).join("")}</ul><dl><dt>고른 범위<dd>${scopeText(scopeOf(s, S.cond))}<dt>거래 방식<dd>${tradeText(S.cond)}. 경매·정가수의·정가수의(예약형)·전자거래·자기계산을 원천자료의 표기대로 나눕니다</dd><dt>수집과 갱신<dd>마지막 수집 확인 ${d.collected.replace("T", " ")} · 내용이 마지막으로 바뀐 때 ${d.changed.replace("T", " ")} · ${d.settled ? "정정될 수 있는 기간(8일)이 지난 자료" : "아직 정정될 수 있음(거래일부터 8일)"}</dd><dt>계산에 쓴 거래<dd>유효 거래 ${n0(s.trades)}건 (${used.length}거래일). 제외: 취소로 추정한 거래 ${s.presumed}건, 음수(취소·정정) ${s.negative}건, 수량·단가 0 ${s.zero}건</dd><dt>가격 계산<dd>평균 = 유효 거래 금액 합 ÷ 물량 합. 음수까지 모두 더한 원천 순액 평균은 kg당 ${won(s.net.perKg)}이며 정산 규모를 볼 때만 씁니다</dd><dt>단위 환산<dd>g·kg·톤만 kg으로 바꿉니다. 상자 무게가 섞이면 상자당 값을 내지 않습니다${s.noKg ? `. 바꿀 수 없는 거래 ${s.noKg}건은 kg당 계산에서 뺐습니다` : ""}</dd><dt>확보 기간<dd>${M.block[0]} ~ ${M.block[1]} 연속${M.year ? `, 전년 비교용 ${M.year}` : ""}. 이 밖의 기간은 정밀 자료가 없습니다</dd></dl>` : ""}<dl><dt>출처<dd>${esc(ix.source)}, 공공데이터포털. 경매 한 건씩의 원천자료(katOrigin)이며, 기존 시세판이 쓰는 정산정보(katSale)와는 집계 범위가 달라 숫자를 이어 붙이지 않습니다. 160일 치 정산 시세는 <a href="../" data-old>기존 시세판</a>에서 볼 수 있습니다.</dd></dl>${M.day ? btn("계산 결과 JSON 저장", "json") : ""}</details>`;
 }
 
 // ── CSV: 화면과 같은 계산값을 숫자로 내보낸다 ──

@@ -18,6 +18,11 @@ jobs:
         with: { python-version: "3.14" }
       - run: python scripts/cloud.py health
         env: { DATA_URL: "${{ vars.DATA_URL }}", PYTHONUTF8: "1" }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - if: vars.SITE_READY == 'true'          # 품목 쪽(HTML)이 자료보다 뒤처졌는지
+        run: node scripts/build_pages.cjs --data "$DATA_URL" --check "${PAGES_URL}pages.json" --hours 3
+        env: { DATA_URL: "${{ vars.DATA_URL }}", PAGES_URL: "${{ vars.PAGES_URL || 'https://nongsan-3kr.pages.dev/' }}" }
       - if: always()
         env: { GH_TOKEN: "${{ github.token }}", TITLE: 시세 갱신 멈춤, STATE: "${{ job.status }}" }
         run: bash ops/notify.sh
