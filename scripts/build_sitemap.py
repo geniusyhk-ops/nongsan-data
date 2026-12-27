@@ -17,7 +17,7 @@ def urls(base, ix, home, lost=None):
         if v["trades"] < 30: continue                 # 거래가 적은 품목은 내용이 거의 같은 빈 페이지가 되므로 뺀다
         yield q(item=i, trade="경매")
         vars_ = ix["items"][i]["vars"]
-        if v["trades"] >= 500: yield from (q(item=i, variety=k, trade="경매") for k, n in vars_.items() if n not in ("기타", v["name"]))
+        if v["trades"] >= 500: yield from (q(item=i, variety=k, trade="경매") for k, n in vars_.items() if n not in ("기타", "품종 미구분", v["name"]))
 
 def write(base, ix, home, path, lost):
     L = list(dict.fromkeys(urls(base, ix, home, lost)))

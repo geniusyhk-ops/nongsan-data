@@ -7,6 +7,7 @@ from fractions import Fraction as F
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent; J = json.load(open(sys.argv[1], encoding="utf-8")); day, item = J["day"], J["item"]; public = "--public" in sys.argv
 
+sys.path.insert(0, str(R / "scripts")); NAMES = json.load(open(R / "precise/data/index.json", encoding="utf-8"))["items"][item]["vars"]
 def ident(r, sign): return tuple(str(r[k]) for k in ("whsl_mrkt_cd" if "whsl_mrkt_cd" in r else "corp_cd", "corp_cd", "gds_sclsf_cd", "plor_cd", "grd_cd", "sz_cd", "pkg_cd", "unit_cd", "unit_qty")) + (F(str(r["scsbd_prc"] or 0)), sign * F(str(r["qty"] or 0)))
 def lines(d):
     root = Path(os.environ.get("NONGSAN_STORAGE") or Path.home() / "nongsan-storage") / "raw/origin" / d[:4] / d[5:7] / d[8:]; a, b = item.split("-")
@@ -15,10 +16,13 @@ def lines(d):
             r = json.loads(line)
             if r["gds_lclsf_cd"] == a and r["gds_mclsf_cd"] == b: yield f.name.split(".")[0], r
 
+def variety(r):          # 품종 규칙은 공개 자료와 같은 함수를 쓴다(규칙이 맞는지는 test_origin의 Varieties가 본다). 값은 원본에서 따로 센다
+    import normalize_origin as no
+    return no.sort_variety(item, r["gds_sclsf_cd"], r["gds_sclsf_nm"], r["corp_gds_vrty_nm"], NAMES)[1]
 def from_raw():
     for m, r in lines(day):
         u = (r["unit_nm"] or "").strip().lower(); kg = F(str(r["unit_qty"] or 0)) * (1 if u == "kg" else F(1, 1000) if u == "g" else 0)
-        yield dict(market=m, corp=str(r["corp_cd"]), variety=r["gds_sclsf_nm"], grade=(r["grd_nm"] or "").strip(), kg=kg, trade=(r["trd_se"] or "").strip(), area=area(r["plor_nm"] or ""), p=F(str(r["scsbd_prc"] or 0)), q=F(str(r["qty"] or 0)), n=1, a=F(str(r["totprc"] or 0)), id=ident(r, 1))
+        yield dict(market=m, corp=str(r["corp_cd"]), variety=variety(r), grade=(r["grd_nm"] or "").strip(), kg=kg, trade=(r["trd_se"] or "").strip(), area=area(r["plor_nm"] or ""), p=F(str(r["scsbd_prc"] or 0)), q=F(str(r["qty"] or 0)), n=1, a=F(str(r["totprc"] or 0)), id=ident(r, 1))
 
 def from_public():
     x = json.load(open(R / f"precise/data/d/{item}/{day}.json", encoding="utf-8")); c = x["c"]

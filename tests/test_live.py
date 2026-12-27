@@ -27,6 +27,9 @@ class Live(unittest.TestCase):
         at = lambda h: datetime.datetime(2026, 12, 29, h, 7, tzinfo=st.KST); old = {"day": "2026-12-28"}; self.assertTrue(live.wait(at(3), old, "2026-12-26")); self.assertFalse(live.wait(at(3), old, "2026-12-28")); self.assertFalse(live.wait(at(6), old, "2026-12-26")); self.assertFalse(live.wait(at(3), None, "2026-12-28"))
     def test_extra_digits_are_dropped_and_counted(self):
         rows = [row(i, 11000 + i) for i in range(40)] + [row(90, 8008500), row(91, 60000)]; o = live.make(D, {"110001": rows, "210001": [row(1, 440000, m="210001"), row(2, 440000, m="210001", gds_sclsf_cd="77", unit_qty="1.000")]}, "2026-12-25", {}); self.assertEqual((o["dropped"], o["markets"]["110001"][0], o["markets"]["210001"][0]), (2, 41, 1))
+    def test_variety_follows_the_same_rule_as_the_confirmed_data(self):
+        c, n, _ = live.cells([row(1, gds_sclsf_cd="06", gds_sclsf_nm="장희", corp_gds_vrty_nm="설향(대야딸기)"), row(2, gds_sclsf_cd="99", gds_sclsf_nm="기타", corp_gds_vrty_nm="골드베리(딸기)")], {"08-04": {"13": "설향", "06": "장희"}})
+        self.assertEqual(sorted(k[2] for k in c["08-04"]), ["13", "x1"]); self.assertEqual(n["08-04"][2], {"13": "설향", "x1": "골드베리"})
     def test_small_box_is_dear_not_wrong(self): self.assertEqual(live.typos({"1": [row(i, 1000, unit_qty="10.000") for i in range(40)] + [row(99, 1800, unit_qty="1.000")]})[1], 0)
     def test_daily_limit_stops_calling(self):
         n = []

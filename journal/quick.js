@@ -13,7 +13,7 @@ const Quick = (() => {
     return { head: h, spec: { grade: nm("grade"), size: nm("size"), pack: nm("pack"), wt: w ? +w[1] : null, unit: w ? w[2] : "kg" }, place: one("sido") || one("area") ? { sido: a || one("sido"), sigungu: b || "" } : null, ask: Object.keys(HEAD).filter((k) => !h[k]) };
   }
   const row = (o = {}) => ({ on: true, ref: false, specState: "", ask: false, ...Journal.blankRow(o) }), empty = (r) => !r.boxes && !num(r.price);
-  const fresh = (from) => ({ way: "direct", list: [{ head: { ...from.head }, rows: [row({ ...from.spec })], ship: null }], i: 0, spec: from.spec, text: "", asked: from.ask, place: from.place, scope: "nat", dirty: false, multi: false, sure: false, more: false, msg: "", note: "", apart: false, reset: false, done: null });
+  const fresh = (from) => ({ way: "direct", list: from.list?.length ? from.list.map((c) => ({ head: { ...c.head }, rows: c.rows.map((r) => row({ ...r })), ship: null })) : [{ head: { ...from.head }, rows: [row({ ...from.spec })], ship: null }], i: 0, spec: from.spec, text: "", asked: from.ask, place: from.place, scope: "nat", dirty: !!from.list?.length, multi: false, sure: false, more: false, msg: "", note: "", apart: false, reset: false, done: null });
   const cur = () => Q.list[Q.i], H = () => cur().head;
   // 저장될 모습. 고르지 않은 줄과 빈 줄은 뺀다
   function build(c = cur(), all = false) {
@@ -173,11 +173,11 @@ const Quick = (() => {
   const fail = (e) => { if (Q && root?.isConnected) stop(`<p class="alert l3"><b>처리하지 못했습니다.</b> ${esc(e.message)}</p>`); };
   // 화면에 붙인다. 같은 자리에 다시 부르면 적던 내용을 지키고 조건만 견준다
   async function mount(el, e) {
-    env = e; env.fromKey = JSON.stringify(e.from || null); if (el.dataset.quick) { if (Q && !Q.dirty && !Q.done && Q.fromKey !== env.fromKey) { start(); return settle(); } if (Q && Q.fromKey !== env.fromKey) render(); return; }
+    env = e; env.fromKey = JSON.stringify(e.from || null); if (el.dataset.quick) { if (Q && (e.from?.list || !Q.dirty) && !Q.done && Q.fromKey !== env.fromKey) { start(); return settle(); } if (Q && Q.fromKey !== env.fromKey) render(); return; }
     el.dataset.quick = 1; root = el; el.innerHTML = '<p class="wait">출하내역을 불러오는 중입니다.</p>'; el.addEventListener("click", (v) => { const b = v.target.closest("[data-q]"); if (b && el.contains(b)) { v.preventDefault(); Promise.resolve().then(() => ACT[b.dataset.q](b.dataset.x)).catch(fail); } });
     el.addEventListener("change", (v) => change(v.target).catch(fail)); el.addEventListener("input", (v) => { if (v.target.id === "qsms") Q.text = v.target.value; else if (v.target.dataset.qr) edit(v.target, false); }); el.addEventListener("toggle", (v) => { if (v.target.dataset.qmore !== undefined && Q) Q.more = v.target.open; }, true);
     el.addEventListener("keydown", (v) => { if (v.key !== "Enter" || v.isComposing || !v.target.matches("[data-qr=boxes], [data-qr=price]")) return; v.preventDefault(); const L = [...el.querySelectorAll("[data-qr=boxes], [data-qr=price]")], i = L.indexOf(v.target); i + 1 < L.length ? L[i + 1].focus() : ACT.add(); });
-    await load(); tkey = ""; if (!Q || Q.done || (!Q.dirty && Q.fromKey !== env.fromKey)) start(); if (env.way && Q.way !== env.way) { Q.way = env.way; Q.msg = ""; } if (pend) return usePend(); await settle();
+    await load(); tkey = ""; if (!Q || Q.done || ((e.from?.list || !Q.dirty) && Q.fromKey !== env.fromKey)) start(); if (env.way && Q.way !== env.way) { Q.way = env.way; Q.msg = ""; } if (pend) return usePend(); await settle();
   }
   // 상세 입력에서 넘어온 내용. 비용·정산처럼 이 화면에 없는 값도 ship에 그대로 남아 함께 저장된다
   let pend = null; const take = (s, d) => { pend = [s, d]; if (root?.isConnected && my) usePend(); }, usePend = () => { if (!pend) return; const [s, d] = pend; pend = null; start(); Q.list = [null]; Q.i = 0; toSlip(s, structuredClone(s.rows.length ? s.rows : [Journal.blankRow()])); Q.dirty = d; settle(); };

@@ -423,6 +423,22 @@ class Backup(unittest.TestCase):
         with self.assertRaises(ValueError): backup.save(self.root / "안쪽", self.root)
 
 
+class Varieties(unittest.TestCase):
+    """법인이 적은 품종 이름과 표준코드가 다를 때"""
+    N = {"00": "딸기(일반)", "06": "장희", "09": "산딸기", "13": "설향", "23": "싼타", "24": "죽향", "31": "금실", "33": "메리퀸", "58": "설화", "81": "캔디", "99": "기타"}
+    def to(self, code, text, item="08-04"): return no.sort_variety(item, code, self.N[code], text, self.N)
+    def test_name_wins_over_a_wrong_code(self):
+        for code, text, want in (("06", "설향(대야딸기)", "13"), ("00", "금실(대야딸기)", "31"), ("99", "죽향", "24"), ("13", "딸기죽향", "24"), ("99", "산타", "23"), ("99", "딸기[금실]", "31"), ("13", "육장(설향)", "13")): self.assertEqual(self.to(code, text), (want, self.N[want]), text)
+    def test_varieties_without_a_code_keep_their_own_name(self): self.assertEqual([self.to("99", t)[1] for t in ("골드베리(딸기)", "딸기(백설)", "핑크캔디", "설화향")], ["골드베리", "백설", "핑크캔디", "설화향"])
+    def test_unknown_is_not_guessed(self):
+        for t in ("딸기", "딸기(기타)", "", None, "고설", "？멸린", "홍길동", "냉동딸기"): self.assertEqual((self.to("99", t), self.to("00", t)), (no.UNSORTED, no.UNSORTED), t)
+    def test_code_stays_when_the_name_says_nothing_or_two_things(self):
+        for code, t in (("06", "딸기"), ("13", ""), ("33", "메리퀸(설향)"), ("09", "흑산딸기"), ("31", "딸기(기타)")): self.assertEqual(self.to(code, t), (code, self.N[code]), t)
+    def test_other_items_are_untouched(self): self.assertEqual(self.to("99", "설향", "06-01"), ("99", "기타"))
+    def test_raw_view_keeps_the_sent_code(self):
+        rows = [no.normalize(row(1, gds_sclsf_cd="14", gds_sclsf_nm="설", corp_gds_vrty_nm="설향"))]; self.assertEqual(rows[0]["s"], "14"); no.sort_rows(rows); self.assertEqual((rows[0]["s"], rows[0]["variety"], rows[0]["variety_name"], rows[0]["moved"]), ("13", "08|04|13", "설향", True))
+
+
 class PublicFiles(unittest.TestCase):
     def rows(self):
         out = [no.normalize(r) for r in (row(1), row(2), row(3, qty="3.000", scsbd_prc="50000"), row(4, qty="-10.000"))]
@@ -458,6 +474,18 @@ class Home(unittest.TestCase):
         for k, v, word in (("trades_before", 49, "거래가 적음"), ("amount", 1, "금액"), ("both", 1, "법인"), ("cover", .4, "짝지은")): self.assertIn(word, bh.why_not({**ok, k: v}))
     def test_nothing_to_compare(self): self.assertIsNone(bh.compare({}, {self.K("대"): [1, 1, 1]})["same"])
 
+
+class Board(unittest.TestCase):
+    """첫 화면의 전국 현황판"""
+    X = lambda self, amount, kg, n=10, nokg=0, m="110001": [amount, kg, n, nokg, m]
+    def test_missing_corp_is_not_a_decline(self):
+        now = {"08-04": {"A": self.X(110, 10)}, "12-01": {"A": self.X(50, 5)}}; before = {"08-04": {"A": self.X(100, 10), "B": self.X(900, 90)}, "71-01": {"B": self.X(30, 3)}}
+        b = bh.board({"08-04": {"skip": None, "same": 3.0}, "12-01": {"skip": "직전 거래일에 경매 없음", "same": None}}, now, before)
+        self.assertEqual((b["amount"], b["kg"], b["items"], b["both"], b["corps_before"]), (160, 15, 2, 1, 2)); self.assertEqual(b["chg"], {"amount": 60.0, "kg": 50.0, "trades": 100.0, "items": 1})
+        self.assertEqual((b["up"], b["down"], b["flat"], b["none"]), (1, 0, 0, 1)); g = {x["key"]: x for x in b["groups"]}; self.assertEqual(g["fruit"]["chg"]["amount"], 10.0); self.assertIsNone(g["sea"]["chg"]["amount"])
+        for k in ("amount", "kg", "trades", "items", "nokg", "none"): self.assertEqual(sum(x[k] for x in b["groups"]), b[k], k)
+    def test_no_previous_day(self): self.assertIsNone(bh.board({"08-04": {"skip": "직전 거래일에 경매 없음", "same": None}}, {"08-04": {"A": self.X(1, 1)}}, {})["chg"])
+    def test_groups(self): self.assertEqual([bh.group_of(i) for i in ("06-01", "12-01", "71-01", "76-02", "17-01", "05-01", "19-01", "16-01", "26-01", "93-01")], ["fruit", "veg", "sea", "sea", "mush", "grain", "herb", "etc", "etc", "sea"])
 
 class Explain(unittest.TestCase):
     def r(self, name, b, c, dim="법인"): return {"구분": dim, "이름": name, "B_금액": b, "C_금액": c, "B_행": int(b > 0), "C_행": int(c > 0)}

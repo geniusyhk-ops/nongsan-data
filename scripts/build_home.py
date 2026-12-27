@@ -18,6 +18,10 @@ RULE = {"trades": 50, "amount": 20_000_000, "cover": 0.5, "corps": 2}      # 두
 SPEC = ("market", "corp", "variety", "uq", "unit", "grade", "size", "pack")
 FISH = re.compile("해면|내수면|해조|수산|건제품|동물|육류|난류|사료")        # 농산물 순위에서 따로 볼 분류
 
+# 현황판 분류: 원천 대분류 코드(품목코드 앞 두 자리)로만 나눈다. 여기 없는 코드(종자·특용작물·화훼·가공식품·축산 등)는 '기타'
+GROUPS = [("fruit", "과일", {"06", "07", "08"}), ("veg", "채소", {"09", "10", "11", "12", "13", "14"}), ("sea", "수산물", {*map(str, range(61, 90)), "93"}), ("mush", "버섯", {"17"}), ("grain", "서류·곡물", {"01", "02", "03", "04", "05"}), ("herb", "약용·인삼", {"18", "19"}), ("etc", "기타", set())]
+def group_of(item): return next((k for k, _, c in GROUPS if item[:2] in c), "etc")
+
 def cells(path):
     """{규격 묶음: [kg, 금액, 건수]}: 경매의 유효 거래 중 kg으로 바꿀 수 있는 것"""
     o = json.loads(path.read_text(encoding="utf-8")); c = o["c"]; at = lambda k, i: c[k][0][c[k][2][i] if c[k][2] else 0]; out = collections.defaultdict(lambda: [0.0, 0.0, 0])
@@ -28,14 +32,37 @@ def cells(path):
         t = out[tuple(at(k, i) for k in SPEC)]; t[0] += o["q"][i] * w; t[1] += o["a"].get(str(i), (p or 0) * o["q"][i]); t[2] += o["n"][i]
     return out
 
+def sides(path):
+    """{법인: [금액, kg, 건수, kg으로 바꿀 수 없는 건수, 시장]}: 경매의 유효 거래 전체. 금액과 건수에는 kg으로 바꿀 수 없는 거래도 들어간다"""
+    o = json.loads(path.read_text(encoding="utf-8")); c = o["c"]; at = lambda k, i: c[k][0][c[k][2][i] if c[k][2] else 0]; out = {}
+    for i, p in enumerate(o["p"]):
+        if o["k"][i] or at("trade", i) != AUCTION: continue
+        f = KG.get(c["unit"][1][c["unit"][2][i] if c["unit"][2] else 0]); w = f and at("uq", i) and at("uq", i) * f
+        t = out.setdefault(at("corp", i), [0.0, 0.0, 0, 0, at("market", i)]); t[0] += o["a"].get(str(i), (p or 0) * o["q"][i]); t[1] += o["q"][i] * (w or 0); t[2] += o["n"][i]; t[3] += 0 if w else o["n"][i]
+    return out
+
+def board(items, now, before, trail=()):
+    """첫 화면의 전국 현황판: 모든 분류의 경매. now·before = {품목: sides}, trail = [(날, {품목: sides})].
+    합계는 기준일 전체이고 증감(chg)은 두 날 모두 경매 자료가 있는 법인끼리만 낸다. 한쪽 날에 법인이 통째로 없으면 전국 물량이 준 것처럼 보이기 때문이다"""
+    corps = lambda d: {c for x in d.values() for c in x}; both = corps(now) & corps(before)
+    def total(d, g, only=None):
+        r = [x for i, x in d.items() if x and (not g or group_of(i) == g)]; r = [[v for c, v in x.items() if only is None or c in only] for x in r]; r = [x for x in r if x]
+        return {"amount": round(sum(v[0] for x in r for v in x)), "kg": round(sum(v[1] for x in r for v in x), 1), "trades": sum(v[2] for x in r for v in x), "items": len(r), "nokg": sum(v[3] for x in r for v in x)}
+    def row(g=None):
+        t, a, b = total(now, g), total(before, g, both), total(now, g, both); pct = lambda k: round(b[k] / a[k] * 100 - 100, 1) if a[k] else None
+        s = [sign(v["same"]) for i, v in items.items() if not v["skip"] and (not g or group_of(i) == g)]
+        return {**t, "chg": {"amount": pct("amount"), "kg": pct("kg"), "trades": pct("trades"), "items": b["items"] - a["items"]} if both else None, "up": s.count(1), "down": s.count(-1), "flat": s.count(0), "none": t["items"] - len(s)}
+    return {**row(), "corps": len(corps(now)), "corps_before": len(corps(before)), "both": len(both), "markets": len({v[4] for x in now.values() for v in x.values()}),
+            "groups": [{"key": k, "name": n, **row(k)} for k, n, _ in GROUPS], "trail": [[d, t["amount"], t["kg"], t["trades"]] for d, x in trail for t in [total(x, None)]]}
+
 def compare(a, b):
     """a=직전 거래일, b=기준일의 cells. 같은 규격 등락률(%)과 그 근거"""
     keys = a.keys() & b.keys(); w = {k: a[k][0] + b[k][0] for k in keys}; side = lambda d: [sum(x[i] for x in d.values()) for i in range(3)]
     (ka, aa, na), (kb, ab, nb) = side(a), side(b); before = sum(w[k] * a[k][1] / a[k][0] for k in keys); after = sum(w[k] * b[k][1] / b[k][0] for k in keys)
-    both = {k[1] for k in a} & {k[1] for k in b}; qa, qb = (sum(x[0] for k, x in d.items() if k[1] in both) for d in (a, b))
+    both = {k[1] for k in a} & {k[1] for k in b}; (qa, ma), (qb, mb) = ([sum(x[j] for k, x in d.items() if k[1] in both) for j in (0, 1)] for d in (a, b))
     return {"price": round(ab / kb, 2) if kb else None, "before": round(aa / ka, 2) if ka else None, "raw": round((ab / kb) / (aa / ka) * 100 - 100, 2) if ka and kb and aa else None,
             "same": round(after / before * 100 - 100, 2) if before else None, "cover": round(min(sum(a[k][0] for k in keys) / ka, sum(b[k][0] for k in keys) / kb), 3) if ka and kb else 0,
-            "vol": round(qb / qa * 100 - 100, 1) if qa else None, "kg": round(kb, 1), "kg_before": round(ka, 1), "amount": round(ab), "amount_before": round(aa), "trades": nb, "trades_before": na, "corps": len({k[1] for k in b}), "both": len(both)}
+            "vol": round(qb / qa * 100 - 100, 1) if qa else None, "amt": round(mb / ma * 100 - 100, 1) if ma else None, "kg": round(kb, 1), "kg_before": round(ka, 1), "amount": round(ab), "amount_before": round(aa), "trades": nb, "trades_before": na, "corps": len({k[1] for k in b}), "both": len(both)}
 
 def why_not(r):
     """순위에 넣지 않는 이유. 없으면 None"""
@@ -113,8 +140,8 @@ def build(out=OUT):
         r = compare(data[chain[-2]].get(i, {}), b) if len(chain) > 1 else {}
         if not b: continue
         steps = [compare(data[x].get(i, {}), data[y].get(i, {})) for x, y in zip(chain, chain[1:])]; moves = [s["same"] for s in steps if s["same"] is not None and not why_not(s)]
-        r["swing"] = round(sum(map(abs, moves)) / len(moves), 2) if len(moves) >= 4 else None; r["swing_n"] = len(moves); r["skip"] = why_not(r) if r.get("before") else "직전 거래일에 경매 없음"; r["days"] = series
-        v = ix["items"][i]; items[i] = {"name": v["name"], "cat": v["cat"], "fish": bool(FISH.search(v["cat"])), **r, "trend": trend([data[d].get(i, {}) for d in chain])}
+        r["swing"] = round(sum(map(abs, moves)) / len(moves), 2) if len(moves) >= 4 else None; r["swing_n"] = len(moves); r["skip"] = why_not(r) if r.get("before") else "직전 거래일에 경매 없음"; r["days"] = series; r["amts"] = [round(sum(x[1] for x in data[d].get(i, {}).values())) or None for d in chain]
+        v = ix["items"][i]; items[i] = {"name": v["name"], "cat": v["cat"], "fish": bool(FISH.search(v["cat"])), "group": group_of(i), **r, "trend": trend([data[d].get(i, {}) for d in chain])}
         g = collections.defaultdict(lambda: [0.0, 0.0, 0])
         for k, x in b.items(): t = g[k[:2]]; t[0] += x[0]; t[1] += x[1]; t[2] += x[2]
         before = collections.defaultdict(dict); now = collections.defaultdict(dict)
@@ -125,8 +152,16 @@ def build(out=OUT):
         for p in files(d).values():
             c = json.loads(p.read_text(encoding="utf-8"))["c"]; m, k = c["market"], c["corp"]
             for x in range(max(len(m[2] or [0]), len(k[2] or [0]))): j = k[2][x] if k[2] else 0; corps.setdefault(k[0][j], [k[1][j], m[0][m[2][x] if m[2] else 0], d])
+    areas = collections.Counter()                        # 이어진 거래일에 나온 산지 시군구 (검색용)
+    for d in chain:
+        for p in files(d).values():
+            o = json.loads(p.read_text(encoding="utf-8")); s, g = o["c"]["sido"], o["c"]["gu"]
+            for x, n in enumerate(o["n"]):
+                k = (s[0][s[2][x] if s[2] else 0], g[0][g[2][x] if g[2] else 0])
+                if all(k): areas["|".join(k)] += n
     now, before = farm(day), farm(chain[-2]) if len(chain) > 1 else {}; markets = market_rows(now, before)
-    home = {"sum": summary(items, now, before, markets), "markets": markets, "built": ix["built"], "day": day, "prev": chain[-2] if len(chain) > 1 else None, "chain": chain, "rule": RULE, "trade": AUCTION, "items": items, "by": by, "corps": corps}
+    all_sides = {d: {i: sides(p) for i, p in files(d).items()} for d in chain}
+    home = {"board": board(items, all_sides[day], all_sides[chain[-2]] if len(chain) > 1 else {}, all_sides.items()), "sum": summary(items, now, before, markets), "markets": markets, "built": ix["built"], "day": day, "prev": chain[-2] if len(chain) > 1 else None, "chain": chain, "rule": RULE, "trade": AUCTION, "items": items, "by": by, "corps": corps, "areas": [k for k, n in areas.most_common() if n >= 5]}
     st.write_bytes(out / "home.json", json.dumps(home, ensure_ascii=False, separators=(",", ":")).encode("utf-8")); codes(out, corps); return home
 
 def codes(out, corps):

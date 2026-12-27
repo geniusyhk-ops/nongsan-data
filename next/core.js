@@ -78,6 +78,8 @@ const Core = (() => {
   }
   // '가락 설향 2kg 특'처럼 이어 쓴 말을 조건으로 바꾼다. 한 낱말이라도 뜻을 모르거나 품목이 없으면 null(짐작하지 않는다)
   const GRADES = { 특: "11", 상: "12", 중: "13", 하: "14" };
+  // 산지 시군구 이름(담양, 담양군, 담양산). 다른 도에 같은 이름이 있으면(고성) 모두 돌려준다
+  const areasOf = (home, w) => { const x = bare(w).replace(/산$/, ""); return x.length < 2 ? [] : (home.areas || []).filter((a) => { const g = bare(a.split("|")[1]); return g === x || g === bare(w) || g.replace(/[시군구]$/, "") === x; }); };
   function phrase(home, index, q, calc) {
     const words = String(q).trim().split(/\s+/), cond = {}, rest = [], tags = [], set = (k, v, t) => { if (cond[k]) return false; cond[k] = [v]; tags.push(t); return true; }; if (words.length < 2) return null; let corp = "";
     for (const w of words) {
@@ -85,9 +87,14 @@ const Core = (() => {
       if (kg) { if (!set("wt", +kg[1] + "|12", +kg[1] + "kg")) return null; }
       else if (GRADES[w]) { if (!set("grade", GRADES[w], w)) return null; }
       else if (p && (!it || p.s < Math.floor(it.s))) { if (p.corp) { if (corp) return null; corp = w; } else if (!set("market", p.market, p.name)) return null; }
+      else if (it && it.s < 1) rest.push(w);
+      else if (areasOf(home, w).length) { if (cond.area) return null; cond.area = areasOf(home, w); tags.push(cond.area.map((a) => a.replace("|", " ")).join(", ")); }
       else if (it) rest.push(w); else return null;
     }
-    if (corp) { const c = places(home, index.market_names, corp, calc.chosung).find((x) => x.corp && x.s <= 2 && (!cond.market || cond.market[0] === x.market)); if (!c) return null; cond.market = [c.market]; set("corp", c.corp, c.name); }
+    if (corp) {          // 같은 이름의 법인이 여러 시장에 있으면 한 곳을 짐작하지 않고 모두 고른다
+      const L = places(home, index.market_names, corp, calc.chosung).filter((x) => x.corp && (!cond.market || cond.market[0] === x.market)), top = Math.min(...L.map((x) => x.s)), C = L.filter((x) => x.s === top); if (!C.length || top > 2) return null;
+      if (C.length === 1) { cond.market = [C[0].market]; set("corp", C[0].corp, C[0].name); } else { cond.corp = C.map((x) => x.corp); tags.push(`${corp} 이름의 법인 ${C.length}곳`); }
+    }
     const h = rest.length && (calc.search(index, rest.join(""), 1)[0] || calc.search(index, [...rest].reverse().join(""), 1)[0]); if (!h || !tags.length) return null;
     if (h.variety) cond.variety = [h.variety]; return { item: h.item, name: h.name, vname: h.vname, cond, more: tags.join(" · ") };
   }

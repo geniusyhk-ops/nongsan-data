@@ -75,13 +75,14 @@ def main(argv=None):
     for d in days:
         m = st.manifest("origin", d)["markets"]
         if len(m) < len(st.MARKETS): print(d, "아직 다 받지 않은 날이라 내보내지 않음"); waiting.append(d); continue
-        sig = cl.signature(d); t = ag.trust(d)
+        sig = st.sha((cl.signature(d) + no.SORT_KEY).encode())[:16]; t = ag.trust(d)
         meta[d] = {"sig": sig, "state": st.day_state(st.manifest("origin", d)), "trust": t["national"], "trust_text": t["text"], "baseline": t["baseline"], "baseline_days": t["baseline_days"], "absent": t["absent"],
                    "markets": {c: v for c, v in t["markets"].items() if v["state"] not in ("OK", "PENDING")}, "closed": [c for c in st.MARKETS if m[c].get("state") in ("empty", "closed")],
                    "missing": [c for c in st.MARKETS if m[c].get("state") not in ("ok", "empty", "closed")], "collected": max(v["checked_at"] for v in m.values())[:16], "changed": max((v.get("changed_at") or v.get("last_at") or v["checked_at"]) for v in m.values())[:16],
                    "settled": all(st.settled(d, v["checked_at"]) for v in m.values())}
         same = prev.get(d, {}).get("sig") == sig
         if same: found = {i: v for i, v in ((i, old["items"][i]) for i in old["items"]) if d in v["days"]}
+        if same and prev[d].get("moved"): meta[d]["moved"] = prev[d]["moved"]
         if same and all((OUT / "d" / i / f"{d}.json").exists() for i in found):
             for i, v in found.items():
                 t = items.setdefault(i, {"days": {}, "vars": {}}); t["days"][d] = v["days"][d]
@@ -90,6 +91,7 @@ def main(argv=None):
             continue
         packed, rows = day_files(d); built.append(d); files = {f"d/{i}/{d}.json": dump(p) for i, p in packed.items()}
         files.update({p.relative_to(OUT).as_posix(): None for p in (OUT / "d").glob(f"*/{d}.json") if p.parent.name not in packed}); st.commit_files(OUT, files)
+        if moved := {i: n for i, r in rows.items() if (n := sum(1 for x in ql.valid(r) if x.get("moved")))}: meta[d]["moved"] = moved      # 품종을 바로잡은 유효 거래 수
         for i, r in rows.items():
             t = items.setdefault(i, {"days": {}, "vars": {}}); t["days"][d] = summary(r); t["raw"] = next((x["item_name"].strip() for x in r if (x.get("item_name") or "").strip()), t.get("raw", ""))
             for x in r: t["vars"][x["s"]] = x["variety_name"]

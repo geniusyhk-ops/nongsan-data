@@ -103,6 +103,8 @@ def links(day):
     _seen[day] = (_stamp(day), old["links"]); return old["links"]
 
 def _compute(day):
+    for n in range(LOOKBACK, 0, -1):                                          # 앞선 날부터 끝낸다. 아래에서 거슬러 올라가면 날마다 읽은 행을 쥔 채 쌓여 1년치에서 메모리가 모자란다
+        if st.manifest_path("origin", d := back(day, n)).exists(): links(d)
     rows = no.load(day, links=False); inputs = {day: mark(day)}; cache = {}
     def day_rows(d):
         if d not in cache:

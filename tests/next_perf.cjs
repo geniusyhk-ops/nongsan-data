@@ -13,7 +13,7 @@ const NET = { "제한 없음": null, "느린 회선(4Mbps·왕복 100ms·CPU 4�
     const t0 = Date.now(); await p.goto(U + url, { waitUntil: "commit" }); await p.waitForSelector("#page table, #sum .big", { timeout: 90000 }); const first = Date.now() - t0; await p.waitForFunction(done, null, { timeout: 180000 }); const all = Date.now() - t0; await p.waitForLoadState("networkidle");
     const m = await p.evaluate(() => ({ heap: performance.memory.usedJSHeapSize / 1e6, parse: window.__parse })), r = { 첫표: first, 다채움: all, 요청: Object.values(seen).reduce((a, x) => a + x, 0), 일별자료: Object.keys(seen).filter((x) => x.includes("/d/")).length, 전송KB: bytes / 1000, 동시최대: peak, 중복: Object.values(seen).filter((x) => x > 1).length, 파싱: m.parse, 메모리MB: m.heap }; await c.close(); return r;
   };
-  const full = () => document.body.dataset.ready && !document.querySelector("#favbox")?.innerText.includes("확인 중") && !document.querySelector("#anal .wait");
+  const full = () => document.body.dataset.ready && !document.querySelector("#favbox")?.innerText.includes("확인 중") && !/확인 중/.test(document.querySelector("#favbox")?.innerText || "");
   for (const net in NET) for (const [t, n, url, done] of [["첫 방문 홈", 0, "", full], ...[1, 5, 10, 30].map((n) => [`관심 ${n}개 홈`, n, "", full]), ["딸기 상세", 0, "?item=08-04&trade=" + encodeURIComponent("경매"), () => document.querySelector("#plot svg") && !document.querySelector("#sum")?.innerText.includes("불러오는 중") && !document.querySelector("#sum")?.innerText.includes("확인 중")]]) {
     const R = []; for (let i = 0; i < 3; i++) R.push(await run(net, n, url, done)); const o = Object.fromEntries(Object.keys(R[0]).map((k) => [k, Math.round(med(R.map((r) => r[k])))])); (out[net] ||= {})[t] = o; console.log(net, t, JSON.stringify(o));
   }

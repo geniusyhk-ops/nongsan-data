@@ -4,7 +4,7 @@
   python scripts/normalize_origin.py 2026-12-23 ...       그날을 정규화해 csv.gz로 저장
 
 가공해서 만든 칸은 DERIVED에 모아 둔다. 나머지는 API 값 그대로다(이름만 짧게)."""
-import collections, csv, datetime, functools, gzip, io, re, sys
+import collections, csv, datetime, functools, gzip, io, json, re, sys
 from decimal import Decimal
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -68,6 +68,32 @@ def place(code, name):
     gu = rest[0] if rest and re.fullmatch(r"[가-힣]+[시군구]", rest[0]) else ""
     return sido, gu, "국내"
 
+# 품종 바로잡기. 표준 품종 코드를 틀리게 붙여 보내는 법인이 있어(설향에 장희 코드, 금실에 일반 코드) 법인이 적은 이름을 먼저 믿는다. 원본과 normalized/는 그대로 두고 읽을 때만 바꾼다.
+# blank: 품종을 알려 주지 않는 코드. same: 같은 품종의 다른 표기. more: 표준코드에 없는 품종(코드는 우리가 붙인 것이라 바꾸지 않는다).
+# 처음 보는 이름은 사람 이름일 수도 있어 저절로 공개하지 않고 '품종 미구분'에 둔다. 확인한 뒤 more에 더한다. 거래가 적다고 다른 품종에 합치지 않는다
+UNSORTED = ("00", "품종 미구분")
+SORT = {"08-04": {"blank": ["00", "99"], "same": {"산타": "싼타"}, "more": {"x1": "골드베리", "x2": "신데렐라", "x3": "백리향", "x4": "핑크캔디", "x5": "설희", "x6": "백설", "x7": "설화향"}}}
+SORT_KEY = json.dumps([1, UNSORTED, SORT], ensure_ascii=False)      # 규칙이 바뀌면 공개 자료를 모두 다시 만든다. 아래 함수의 방식을 바꾸면 앞의 수를 올린다
+
+def sort_variety(item, code, name, text, names):
+    """(품종 코드, 이름). text=법인이 적은 품종 이름, names={표준 코드: 이름}. 이름이 하나로 정해질 때만 바꾸고, 애매하면 코드를 믿는다"""
+    rule = SORT.get(item)
+    if not rule: return code, name
+    known = {n: c for c, n in {**names, **rule["more"]}.items() if c not in rule["blank"]}; hit = set()
+    for w in re.split(r"[()\[\]\s]+", text or ""):
+        hit |= {n for x in (w, w.removeprefix("딸기"), w.removesuffix("딸기")) if (n := rule["same"].get(x, x)) in known}
+    if len(hit) == 1: n = hit.pop(); return (code, name) if known[n] == code else (known[n], n)
+    return UNSORTED if code in rule["blank"] else (code, name)
+
+def sort_rows(rows):
+    """moved: 법인이 적은 이름을 따라 다른 품종으로 옮긴 줄"""
+    names = collections.defaultdict(dict)
+    for k, n in master("goods").items(): l, m, s = k.split("|"); names[f"{l}-{m}"][s] = n[-1]
+    for x in rows:
+        if x["item"] not in SORT: continue
+        s, x["variety_name"] = sort_variety(x["item"], x["s"], x["variety_name"], x["corp_variety_name"], names[x["item"]])
+        x["moved"] = s != x["s"] and s != UNSORTED[0]; x["s"] = s; x["variety"] = f'{x["l"]}|{x["m"]}|{s}'
+
 def normalize(r):
     x = {k: r.get(v) for k, v in RAW.items()}
     for k in ("unit_qty", "qty", "price", "amount", "total_qty"):
@@ -101,7 +127,7 @@ def build(day):
     return len(rows)
 
 def load(day, item=None, links=True):
-    """정규화된 하루. 없거나 원본보다 오래됐거나 칸이 달라졌으면 먼저 만든다. links=False면 취소 추정(cancel·presumed)을 붙이지 않는다."""
+    """정규화된 하루. 없거나 원본보다 오래됐거나 칸이 달라졌으면 먼저 만든다. links=False면 원본 그대로: 취소 추정(cancel·presumed)을 붙이지 않고 품종도 바로잡지 않는다."""
     p, mp = norm_path(day), st.manifest_path("origin", day)
     def fresh():
         if not p.exists() or (mp.exists() and mp.stat().st_mtime > p.stat().st_mtime): return False
@@ -115,7 +141,7 @@ def load(day, item=None, links=True):
         x["flags"] = x["flags"].split("|") if x["flags"] else []
     if links:
         import cancel_links                        # 서로 불러 쓰므로 여기서 부른다
-        cancel_links.apply(day, out)
+        cancel_links.apply(day, out); sort_rows(out)      # 취소 짝은 보낸 코드 그대로 찾고 나서 품종을 바로잡는다
     return [x for x in out if x["item"] == item] if item else out
 
 if __name__ == "__main__":

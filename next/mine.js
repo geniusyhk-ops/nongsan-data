@@ -5,7 +5,7 @@ let myReady, logBack = null, logReady;
 const jload = (names) => names.reduce((p, n) => p.then(() => (jload[n] ||= script(`../journal/${n}.js`).catch((e) => { delete jload[n]; throw e; }))), Promise.resolve());
 // '내 출하 기록' 탭. 조회 조건만 이 창 안에서 넘긴다. 주소에는 시세 조건 말고 아무것도 넣지 않는다
 async function drawLog(el) {
-  const item = S.item, from = () => { const days = M?.from && M.from === M.to ? [M.day] : []; return Quick.handover(S.cond, { item, itemName: ix.items[item].name, days, name: nameOf }); };
+  const item = S.item, from = () => { const days = M?.from && M.from === M.to ? [M.day] : []; const h = Quick.handover(S.cond, { item, itemName: ix.items[item].name, days, name: nameOf }); if (ledDeals && Quick.dirty() && !confirm("작성 중인 출하 등록 내용이 있습니다. 선택한 거래로 바꾸시겠습니까?")) ledDeals = null; const L = ledDeals; ledDeals = null; return L ? { ...h, head: L[0].head, ask: [], list: L } : h; };
   if (!$("#qroot")) { el.innerHTML = '<div id="qroot"><p class="wait">기록을 불러오는 중입니다…</p></div>'; }
   try { logReady ||= Promise.all([jload(["model", "parse", "store", "grade", "rate", "pick", "quick"]).then(() => Store.open()), Source.file("codes.json")]); const [, codes] = await logReady, root = $("#qroot"); if (!root || S.tab !== "log" || S.item !== item) return;
     await Quick.mount(root, { ix, codes, from: from(), toast, table: async (it, d) => { if (!ix.items[it]?.days[d]) return null; await load(it, [d]); return tables.get(it + "/" + d); }, cancel: leaveLog });

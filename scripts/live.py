@@ -10,7 +10,7 @@
 import collections, concurrent.futures, http.client, json, os, statistics, sys, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import origin_store as st
+import origin_store as st, normalize_origin as no
 
 URL = "https://apis.data.go.kr/B552845/katRealTime2/trades2"
 KG = {"g": .001, "kg": 1, "ton(M/T)": 1000}   # build_home.KG와 같다
@@ -68,14 +68,14 @@ def typos(got):
         m = near.get((key(r), float(r["unit_qty"]))); return p > m * TYPO if m else p > wide.get(key(r), float("inf")) * TYPO_WIDE
     out = {m: [r for r in rows if not bad(r)] for m, rows in got.items()}; return out, sum(map(len, got.values())) - sum(map(len, out.values()))
 
-def cells(rows):
-    """{품목: {(시장, 법인, 품종, 상자 kg, 포장): [건수, 상자, kg, 금액]}}, 이름, {시장: 마지막 낙찰 시각}. 경매만"""
+def cells(rows, vars_={}):
+    """{품목: {(시장, 법인, 품종, 상자 kg, 포장): [건수, 상자, kg, 금액]}}, 이름, {시장: 마지막 낙찰 시각}. 경매만. vars_={품목: {품종 코드: 이름}}, 확정 자료와 같은 규칙으로 품종을 바로잡을 때 쓴다"""
     out, names, last = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0.0, 0.0, 0.0])), {}, {}
     for r in latest(rows):
         a, b, s, m = (str(r.get(k) or "").strip() for k in ("gds_lclsf_cd", "gds_mclsf_cd", "gds_sclsf_cd", "whsl_mrkt_cd")); price, qty, uq = (float(r.get(k) or 0) for k in ("scsbd_prc", "qty", "unit_qty")); f = KG.get(str(r.get("unit_nm") or "").strip())
         if r.get("trd_se") != "경매" or not a.isdigit() or int(a) >= FARM or price <= 0 or qty <= 0 or uq <= 0 or not f: continue
-        i, w = f"{a}-{b}", round(uq * f, 3); t = out[i][(m, str(r["corp_cd"]).strip(), s, w, str(r.get("pkg_cd") or "").strip())]; t[0] += 1; t[1] += qty; t[2] += qty * w; t[3] += qty * price
-        n = names.setdefault(i, [r.get("gds_mclsf_nm") or i, r.get("gds_lclsf_nm") or "", {}]); n[2][s] = r.get("gds_sclsf_nm") or s; last[m] = max(last.get(m, ""), str(r.get("scsbd_dt") or "")[:16])
+        i, w = f"{a}-{b}", round(uq * f, 3); s, sn = no.sort_variety(i, s, r.get("gds_sclsf_nm") or s, r.get("corp_gds_vrty_nm"), vars_.get(i, {})); t = out[i][(m, str(r["corp_cd"]).strip(), s, w, str(r.get("pkg_cd") or "").strip())]; t[0] += 1; t[1] += qty; t[2] += qty * w; t[3] += qty * price
+        n = names.setdefault(i, [r.get("gds_mclsf_nm") or i, r.get("gds_lclsf_nm") or "", {}]); n[2][s] = sn; last[m] = max(last.get(m, ""), str(r.get("scsbd_dt") or "")[:16])
     return out, names, last
 
 def base_cells(o):
@@ -97,13 +97,13 @@ def table(today, base):
     num = lambda x: int(x) if x == int(x) else x
     return [[*k[:2], num(k[2]), v[0], *(num(round(x, 1)) for x in v[1:3]), *(round(x) for x in v[3:6]), num(round(v[6], 1))] for k, v in sorted(g.items())]
 
-def make(day, got, base_day, base, old=None):
+def make(day, got, base_day, base, old=None, vars_={}):
     """live.json의 내용. old는 앞서 공개한 것. 같은 날이면 못 받았거나 줄 수가 크게 준 시장의 값을 이어 쓴다"""
     items, markets, kept = {}, {}, []; got, dropped = typos(got); old = old if old and old.get("day") == day and old.get("base") == base_day else None
     def put(i, name, cat, vars_, rows):
         t = items.setdefault(i, {"name": name, "cat": cat, "vars": {}, "rows": []}); t["rows"] += rows; used = {r[1] for r in rows}; t["vars"].update({s: v for s, v in vars_.items() if s in used})
     for m in st.MARKETS:
-        c, names, last = cells(got.get(m, [])); n = sum(t[0] for v in c.values() for t in v.values()); was = (old or {}).get("markets", {}).get(m)
+        c, names, last = cells(got.get(m, []), vars_); n = sum(t[0] for v in c.values() for t in v.values()); was = (old or {}).get("markets", {}).get(m)
         if was and n < was[0] * SHRINK:
             kept.append(m); markets[m] = was
             for i, v in old["items"].items():
@@ -133,7 +133,7 @@ def run(out=None, fetch=page, sleep=time.sleep):
     if len(miss) == len(st.MARKETS): print("한 곳도 받지 못함, 호출", calls); return 1
     ix = read(url, f"releases/{cur['release']}/index.json"); want = {f"{r['gds_lclsf_cd']}-{r['gds_mclsf_cd']}" for v in got.values() for r in v}; want = [i for i in want if cur["day"] in ix["items"].get(i, {}).get("days", {})]
     with concurrent.futures.ThreadPoolExecutor(12) as x: base = dict(zip(want, x.map(lambda i: base_cells(read(url, f"d/{i}/{cur['day']}.{ix['days'][cur['day']]['v']}.json")), want)))
-    o = make(day, got, cur["day"], base, old); data = json.dumps(o, ensure_ascii=False, separators=(",", ":")).encode()
+    o = make(day, got, cur["day"], base, old, {i: v["vars"] for i, v in ix["items"].items()}); data = json.dumps(o, ensure_ascii=False, separators=(",", ":")).encode()
     print(json.dumps({"날": day, "마지막 낙찰": o["until"], "시장": len(o["markets"]), "품목": len(o["items"]), "건수": sum(v[0] for v in o["markets"].values()), "호출": calls, "못 받은 시장": miss, "앞 값을 둔 시장": o["kept"], "입력 오류로 뺀 건수": o["dropped"], "KB": len(data) // 1024}, ensure_ascii=False))
     if not o["markets"]: print("오늘 올라온 경매가 없음. 바꾸지 않음"); return 1 if miss else 0
     if out: Path(out).write_bytes(data)

@@ -18,10 +18,11 @@ test("자료 상태: 이상 없음, 정정 대기, 누락, 표본 부족, 섞임
 test("시장·법인 검색: 덧붙은 말, 초성, 없는 이름", () => { const h = { by: [["i", "1", 1, 9e6], ["i", "2", 1, 5]], corps: { 1: ["㈜중앙청과", "M", D], 2: ["원주원협(공)", "N", D] } }, f = (q) => K.places(h, { M: "서울가락", N: "원주" }, q, C.chosung).map((x) => x.corp || x.market); A.deepEqual(f("가락시장").slice(0, 1), ["M"]); A.deepEqual(f("중앙청과㈜"), ["1"]); A.deepEqual(f("중앙청과(주)"), ["1"]); A.ok(f("ㅈㅇㅊㄱ").includes("1")); A.deepEqual(f("없는곳"), []); A.deepEqual(f(" "), []); });
 test("조사", () => { A.deepEqual([K.josa("딸기", "은는"), K.josa("감귤", "은는"), K.josa("브로콜리(양)", "은는")], ["딸기는", "감귤은", "브로콜리(양)는"]); });
 test("이어 쓴 검색: 조건으로 바꾸고, 모르는 말이 섞이면 짐작하지 않는다", () => {
-  const h = { by: [["i", "1", 1, 9e6], ["i", "2", 1, 5]], corps: { 1: ["㈜중앙청과", "M", D], 2: ["중앙청과", "N", D] } }, day = { x: [5] }, ix = { market_names: { M: "서울가락", N: "원주" }, items: { "08-04": { name: "딸기", cat: "과채", days: day, vars: { 13: "설향", 24: "금실" } }, "06-01": { name: "상추", cat: "엽채", days: day, vars: {} } } }, f = (q) => { const r = K.phrase(h, ix, q, C); return r && [r.item, r.cond]; };
+  const h = { areas: ["전라남도|담양군", "경상남도|고성군", "강원도|고성군"], by: [["i", "1", 1, 9e6], ["i", "2", 1, 5]], corps: { 1: ["㈜중앙청과", "M", D], 2: ["중앙청과", "N", D] } }, day = { x: [5] }, ix = { market_names: { M: "서울가락", N: "원주" }, items: { "08-04": { name: "딸기", cat: "과채", days: day, vars: { 13: "설향", 24: "금실" } }, "06-01": { name: "상추", cat: "엽채", days: day, vars: {} } } }, f = (q) => { const r = K.phrase(h, ix, q, C); return r && [r.item, r.cond]; };
   A.deepEqual(f("가락 설향 2kg 특"), ["08-04", { market: ["M"], wt: ["2|12"], grade: ["11"], variety: ["13"] }]); A.deepEqual(f("특 2.0KG 설향 딸기 가락시장"), ["08-04", { grade: ["11"], wt: ["2|12"], market: ["M"], variety: ["13"] }]);
-  A.deepEqual(f("원주 중앙청과 상추"), ["06-01", { market: ["N"], corp: ["2"] }]); A.deepEqual(f("중앙청과 딸기"), ["08-04", { market: ["M"], corp: ["1"] }]); A.deepEqual(f("상추 상"), ["06-01", { grade: ["12"] }]);
-  for (const q of ["설향", "딸기 설향", "가락 2kg", "설향 없는말 2kg", "설향 2kg 3kg", ""]) A.equal(f(q), null, q);
+  A.deepEqual(f("원주 중앙청과 상추"), ["06-01", { market: ["N"], corp: ["2"] }]); A.deepEqual(f("중앙청과 딸기"), ["08-04", { corp: ["1", "2"] }]); A.deepEqual(f("가락 중앙청과 딸기"), ["08-04", { market: ["M"], corp: ["1"] }]); A.deepEqual(f("상추 상"), ["06-01", { grade: ["12"] }]);
+  A.deepEqual(f("담양 설향 2kg"), ["08-04", { area: ["전라남도|담양군"], wt: ["2|12"], variety: ["13"] }]); A.deepEqual(f("고성군 딸기"), ["08-04", { area: ["경상남도|고성군", "강원도|고성군"] }]);
+  for (const q of ["설향", "딸기 설향", "담양 고성 딸기", "가락 2kg", "설향 없는말 2kg", "설향 2kg 3kg", ""]) A.equal(f(q), null, q);
 });
 test("고른 범위의 상태와 다른 지역의 누락을 가른다", () => {
   const days = { [D]: { missing: ["X"], absent: { N: ["원주원협(공)"], M: ["㈜대아청과"] } } }, f = (cond, corpName) => K.scope({ used: [D], days, cond, names: { M: "서울가락", N: "원주", X: "정읍" }, corpName });

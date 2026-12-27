@@ -190,7 +190,7 @@ def seed():
 
 def add(src):
     src = Path(src)
-    if (st.ROOT / "metadata").exists(): print("빈 폴더(NONGSAN_STORAGE)에서만 돕니다"); return 2
+    if (st.ROOT / "metadata").exists() or (bp.OUT / "index.json").exists(): print("빈 폴더(NONGSAN_STORAGE, NONGSAN_PUBLIC)에서만 돕니다"); return 2          # 상태를 풀면서 이 컴퓨터의 화면 자료를 덮지 않게
     b = private(); me = lock(b)
     if not me: print("다른 실행이 진행 중입니다. 끝난 뒤 다시 해 주세요"); return 1
     try:
