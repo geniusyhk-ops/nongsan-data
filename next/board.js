@@ -42,7 +42,7 @@ const recentList = () => mem.recent.map((r) => ({ r, s: itemURL(new URLSearchPar
 async function drawHome() {
   const F = [...mem.favs].sort((a, b) => Core.isQuery(a.s) - Core.isQuery(b.s)), R = recentList(), top = ranked("amount"), opts = [...F.map((f) => [`f${mem.favs.indexOf(f)}`, f.text.replaceAll(" / ", " · ")]), ...(mem.last && !F.some((f) => f.id === favId(mem.last)) ? [["last", mem.recent[0]?.text.replaceAll(" / ", " · ") || "마지막에 본 조건"]] : [])], b = home.board || { items: Object.keys(home.items).length };
   meta("전국 도매시장 경매가격", "전국 도매시장의 거래대금·거래량·거래 품목과 가격 등락을 한눈에 확인하고, 딸기·사과·양파 등 농수산물의 경매가격을 품종·등급·중량까지 같은 조건으로 비교합니다. 회원가입 없이 조회할 수 있습니다.", "", false);
-  $("#front").innerHTML = `<h1 class="vh">전국 농수산물 도매시장 시장 현황</h1><div id="state">${siteNotes()}${basisLine()}</div><section id="nation" aria-label="전국 시장 핵심지표"></section>`;          // 당일 경매(#live)는 핵심지표 바로 아래에 온다
+  $("#front").innerHTML = `<h1 class="vh">전국 농수산물 도매시장 시장 현황</h1><div id="state">${siteNotes()}${basisLine()}</div><section id="nation" aria-label="전국 시장 핵심지표"></section>`;          // 당일 경매(#live)는 이 앞, 화면 맨 위에 온다(2026-12-28 사용자 결정)
   $("#page").innerHTML = `<section id="groups"></section><section id="updown"></section>
   ${F.length || R.length ? `<div class="pair">${F.length ? `<section id="mine-list"><div class="row"><h2>관심 품목·저장한 조회</h2><span class="gap"></span>${goA("?view=fav", F.length > HOMEFAV ? `${F.length}개 모두 보기` : "순서 변경·편집")}</div><div id="favbox"></div><ul class="say" id="since"></ul></section>` : ""}${R.length ? `<section id="recent"><div class="row"><h2>최근 조회</h2><span class="gap"></span>${btn("삭제", "norecent", "", "link")}</div><div id="recbox"></div></section>` : ""}</div>` : ""}
   <section id="ranks"></section>
