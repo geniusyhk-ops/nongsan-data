@@ -179,8 +179,9 @@ const Calc = (() => {
   }
 
   // 규격 구성이 바뀌어 생긴 등락을 걷어 낸 값: 두 날에 모두 있는 같은 물건끼리만, 두 날의 물량 합을 똑같이 무게로 주고 견준다(scripts/build_home.py compare와 같은 정의)
+  // 한쪽이 등급·크기가 없는 당일 자료(live)면 두 날 모두 그 칸을 빼고 견준다(scripts/live.py home과 같다)
   function matched(before, after) {
-    const dims = ["market", "corp", "variety", "wt", "grade", "size", "pack", "trade"], side = (sel) => new Map(group(sel, dims).map((x) => [x.id, stats(x.sel, true)]).filter(([, s]) => s.trades && s.kg)), a = side(before), b = side(after); let p = 0, q = 0, ka = 0, kb = 0, ta = 0, tb = 0;
+    const loose = [...before, ...after].some(([t]) => t.live), dims = ["market", "corp", "variety", "wt", ...(loose ? [] : ["grade", "size"]), "pack", "trade"], side = (sel) => new Map(group(sel, dims).map((x) => [x.id, stats(x.sel, true)]).filter(([, s]) => s.trades && s.kg)), a = side(before), b = side(after); let p = 0, q = 0, ka = 0, kb = 0, ta = 0, tb = 0;
     for (const s of a.values()) ta += s.kg; for (const s of b.values()) tb += s.kg;
     for (const [k, y] of b) { const x = a.get(k); if (!x) continue; const w = x.kg + y.kg; p += w * x.perKg; q += w * y.perKg; ka += x.kg; kb += y.kg; }
     return p ? { pct: (q / p - 1) * 100, cover: Math.min(ka / ta, kb / tb) } : null;

@@ -9,8 +9,8 @@ const Source = (() => {
     // index·home·codes. fresh면 새 판이 있는지 다시 본다
     file: async (name, fresh) => (FROM ? json(`${FROM}releases/${(await current(fresh)).release}/${name}`) : json(`${local}data/${name}`, fresh ? { cache: fresh } : undefined)),
     built: async () => (FROM ? (await json(FROM + "current.json", { cache: "no-cache" })).built : (await json(`${local}data/home.json`, { cache: "no-cache" })).built),
-    live: async () => (FROM ? json(FROM + "live.json", { cache: "no-cache" }) : null),          // 당일 경매(잠정). 개발 화면에는 없다
-    day: (ix, item, d) => (FROM ? `${FROM}d/${item}/${d}.${ix.days[d].v}.json` : `${local}data/d/${item}/${d}.json?v=${ix.days[d].sig}`),
+    live: async () => (FROM ? json(FROM + "live/now.json", { cache: "no-cache", signal: AbortSignal.timeout(6000) }) : null),          // 당일 경매(잠정). 늦으면 확정 자료로 먼저 그린다. 개발 화면에는 없다
+    day: (ix, item, d) => (ix.days[d].live ? `${FROM}live/d/${item}.json?v=${ix.days[d].live.at}` : FROM ? `${FROM}d/${item}/${d}.${ix.days[d].v}.json` : `${local}data/d/${item}/${d}.json?v=${ix.days[d].sig}`),
     sale: (ix, item) => (FROM ? `${FROM}s/${ix.sale}/${item}.json` : `${local}../data/items/${item}.json`),
   };
 })();

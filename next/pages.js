@@ -161,10 +161,10 @@ addEventListener("popstate", async (e) => { if (!ix || !home) return; const s = 
 let checked = Date.now(); document.addEventListener("visibilitychange", async () => { if (document.hidden || !home || Date.now() - checked < 30 * 6e4) return; checked = Date.now(); try { $("#newdata").hidden = (await Source.built()) === home.built; } catch {} });
 addEventListener("storage", (e) => { if (e.key === Core.KEY && e.newValue && ix) { mem = Core.read(localStorage, ...known()); drawMenu(); if (S.view === "fav") drawFavPage(); } });
 
-let mixed = false; const grab = Source.file;
+let mixed = false; const grab = Source.file, soon = getLive();          // live.js가 먼저 실행된다
 // 두 파일을 만든 때가 다르면(브라우저에 남은 옛 파일이거나 배포 도중) 한 번만 서버에서 다시 받는다
 const pairOK = ([a, b]) => a.built === b.built && b.sum && b.markets, both = (how) => Promise.all([grab("index.json", how), grab("home.json", how)]);
-both().then(async (r) => { if (pairOK(r)) return r; const x = await both("reload"); mixed = !pairOK(x); return x; }).then(([a, b]) => {
-  ix = a; home = b; try { mem = Core.read(localStorage, ...known()); } catch {} mem.favs = mem.favs.map((f) => ({ ...f, id: favId(f.s) }));
+both().then(async (r) => { if (pairOK(r)) return r; const x = await both("reload"); mixed = !pairOK(x); return x; }).then(async (r) => {
+  fixed = r; [ix, home] = withLive(r, await soon); try { mem = Core.read(localStorage, ...known()); } catch {} mem.favs = mem.favs.map((f) => ({ ...f, id: favId(f.s) }));
   const q = here(), first = !q && mem.favs.find((f) => f.id === mem.home), s = first ? fromURL(favURL(first)) : fromURL(q); if (!s) toast("주소에 해당하는 품목이 없어 전국 시세를 표시합니다"); go(s || { view: "home" }, "replace"); document.body.dataset.ready = 1;
 }).catch((e) => { console.error(e); $("#boot")?.remove(); $("#page").insertAdjacentHTML("afterbegin", '<section class="empty" id="boot"><p>시세 자료를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.</p><button type="button" class="main" onclick="location.reload()">다시 불러오기</button></section>'); });

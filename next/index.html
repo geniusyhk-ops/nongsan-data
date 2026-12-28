@@ -20,15 +20,13 @@
   <nav aria-label="세부 메뉴"><div class="wrap navrow"><div id="menu"><a href="./">시장 현황</a><a href="?view=list">전체 시세</a><a href="?view=markets">시장별 시세</a><a href="?view=stats">시세 분석</a><a href="?view=fav">관심 품목</a></div><span class="gap"></span><span class="row"><p id="fresh"></p><button type="button" data-view-open>화면 설정</button></span></div></nav>
 </header>
 <main id="main" class="wrap">
-  <script>/* 당일 경매가 나올 때면 자리를 미리 비워 아래 내용이 밀리지 않게 한다 */ { const m = document.currentScript.parentNode, d = m.dataset.day, n = new Date(Date.now() + 324e5), t = (k) => new Date(n - 864e5 * k).toISOString().slice(0, 10); if (d && t(0) > d && !(d >= t(1) && (n.getUTCDay() === 0 || n.getUTCHours() < 4))) m.classList.add("expect"); try { if (d && m.dataset.path === "" && !sessionStorage.getItem("nongsan.count")) m.classList.add("precount"); } catch {} }</script>
+  <script>{ const m = document.currentScript.parentNode, d = m.dataset.day; try { if (d && m.dataset.path === "" && !sessionStorage.getItem("nongsan.count")) m.classList.add("precount"); } catch {} }</script>
   <p id="newdata" class="alert" role="status" hidden><b>새 시세 자료가 나왔습니다.</b> <button type="button" class="link" data-act="reload">다시 불러오기</button></p>
-  <section id="live" aria-label="당일 경매"></section>
   <div id="front"></div>
   <div id="page"></div>
   <div id="item" hidden>
     <section id="head" aria-label="조회 조건"></section>
     <div id="notice" role="status"></div>
-    <section id="livei" aria-label="당일 경매"></section>
     <section id="nat" aria-label="상위 품목 전국 거래 현황"></section>
     <section id="natc" aria-label="상위 품목 전국 시세 추이"></section>
     <section id="kinds" aria-label="품종별 거래 현황"></section>
@@ -47,6 +45,6 @@
 <footer class="wrap"><p>자료: 한국농수산식품유통공사 전국 공영도매시장 경매원천정보(공공데이터포털). 가격은 참고용이며 실제 정산과 다를 수 있습니다.</p><p><a href="../">기존 농수산물 시세판(160일 정산 시세)</a></p></footer>
 <div id="pop" hidden></div><div id="tip" hidden></div><div id="toast" role="status" aria-live="polite"></div>
 <noscript><p class="wrap note">조건 선택, 검색, 차트는 자바스크립트를 사용해야 합니다.</p></noscript>
-<script src="paths.js"></script><script src="../precise/source.js"></script><script src="../precise/calc.js"></script><script src="core.js"></script><script src="app.js"></script><script src="mine.js"></script><script src="pages.js"></script><script src="views.js"></script><script src="nation.js"></script><script src="board.js"></script><script src="ledger.js"></script><script src="compare.js"></script><script src="live.js"></script>
+<script src="paths.js"></script><script src="../precise/source.js"></script><script src="../precise/calc.js"></script><script src="core.js"></script><script src="app.js"></script><script src="live.js"></script><script src="mine.js"></script><script src="pages.js"></script><script src="views.js"></script><script src="nation.js"></script><script src="board.js"></script><script src="ledger.js"></script><script src="compare.js"></script>
 </body>
 </html>

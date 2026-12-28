@@ -14,8 +14,8 @@ const goA = (u, t, cls = "", more = "") => `<a href="${esc(nice(u))}" data-go="$
 
 // ── 자료가 어느 날 것이고 얼마나 온전한가 ──
 const goneOf = (d) => Object.values(ix.days[d].absent).reduce((a, x) => a + x.length, 0);
-function dayState(d) { const x = ix.days[d], n = goneOf(d); return x.missing.length ? [3, `시장 ${x.missing.length}곳 자료 미수집`] : n ? [2, `법인 ${n}곳 자료 미확인`] : !x.settled ? [1, "정정될 수 있음"] : [0, "누락 없음"]; }
-function marketState(m, d = home.day) { const x = ix.days[d], n = (x.absent[m] || []).length; return x.missing.includes(m) ? [3, "자료 미수집"] : x.closed.includes(m) ? [0, "거래 없음"] : n ? [2, `법인 ${n}곳 미확인`] : !x.settled ? [1, "정정될 수 있음"] : [0, "이상 없음"]; }
+function dayState(d) { const x = ix.days[d], n = goneOf(d); return x.live && !x.missing.length ? [1, early(d) ? "집계 중" : "잠정 집계"] : x.missing.length ? [3, `시장 ${x.missing.length}곳 자료 미수집`] : n ? [2, `법인 ${n}곳 자료 미확인`] : !x.settled ? [1, "정정될 수 있음"] : [0, "누락 없음"]; }
+function marketState(m, d = home.day) { const x = ix.days[d], n = (x.absent[m] || []).length; return x.missing.includes(m) ? [3, "자료 미수집"] : x.live ? [1, home.markets[m] ? "잠정" : "아직 자료 없음"] : x.closed.includes(m) ? [0, "거래 없음"] : n ? [2, `법인 ${n}곳 미확인`] : !x.settled ? [1, "정정될 수 있음"] : [0, "이상 없음"]; }
 const st = ([l, t], title = "") => `<span class="st l${l}" ${title ? `title="${esc(title)}"` : ""}>${esc(t)}</span>`;
 // 기준일 뒤에 받은 날이 있으면 왜 그날이 아닌지, 오래됐으면 얼마나 됐는지 말한다. 이전 거래일 값을 오늘 값처럼 두지 않는다
 function siteNotes() {
@@ -28,14 +28,14 @@ function siteNotes() {
 }
 function basisLine() {
   const x = ix.days[home.day], at = (t) => `${md(t.slice(0, 10))} ${t.slice(11)}`, gone = Object.entries(x.absent).map(([m, c]) => `${ix.market_names[m]} ${c.join("·")}`);
-  return `<details class="basis1"><summary><span><b>${md(home.day)} 거래</b> 기준</span><span>${home.prev ? `${md(home.prev)}과 비교` : "비교할 직전 거래일 없음"}</span><span>전국 도매시장 경매</span>${st(dayState(home.day))}<span class="more">자료 설명</span></summary><dl><dt>실제 거래일<dd>${home.day} (${dow(home.day)}). 오늘 값이나 실시간 값이 아니라 해당 거래일에 완료된 경매 결과입니다.</dd><dt>비교한 거래일<dd>${home.prev ? `${home.prev} (${dow(home.prev)}). 달력의 전날이 아니라 실제 거래가 있었던 직전 거래일입니다.` : "직전 거래일 자료가 없어 등락을 계산하지 않았습니다."}</dd><dt>수집 일시<dd>${at(x.collected)}</dd><dt>마지막 정상 갱신<dd>${at(ix.built)}</dd><dt>누락 자료<dd>${x.missing.length ? `수집되지 않은 시장: ${x.missing.map((m) => ix.market_names[m]).join(", ")}. ` : ""}${gone.length ? `평소 거래하던 법인 ${goneOf(home.day)}곳의 자료가 없습니다(휴장 또는 등록 지연 여부 미확인): ${esc(gone.join(", "))}. 거래금액과 거래량 합계는 실제보다 적을 수 있습니다.` : x.missing.length ? "" : "평소 거래하던 시장과 법인의 자료가 모두 있습니다."}</dd><dt>정정<dd>${x.settled ? "정정될 수 있는 기간(8일)이 지났습니다." : "거래일부터 8일 동안은 원천기관이 자료를 정정할 수 있습니다."}</dd><dt>범위<dd>경매 거래만 합산합니다. 정가·수의매매와 전자거래는 포함하지 않습니다. 전국 현황은 수산물을 포함한 모든 분류이고, 시장별 시세와 시세 분석은 농산물만 집계합니다.</dd><dt>출처<dd>${esc(ix.source)}</dd></dl></details>`;
+  return `<details class="basis1"><summary><span><b>${md(home.day)} 거래</b> 기준</span><span>${home.prev ? `${md(home.prev)}과 비교` : "비교할 직전 거래일 없음"}</span><span>전국 도매시장 경매</span>${st(dayState(home.day))}<span class="more">자료 설명</span></summary><dl><dt>실제 거래일<dd>${home.day} (${dow(home.day)}). ${x.live ? `${liveText(home.day)}한 값입니다. 처음 낙찰된 값이라 이후 조금 바뀔 수 있으며, 다음 날 새벽 확정 자료로 자동 교체됩니다.${x.live.dropped ? ` 자릿수가 틀린 것으로 보이는 전국 ${x.live.dropped}건은 제외했습니다.` : ""}` : "오늘 값이나 실시간 값이 아니라 해당 거래일에 완료된 경매 결과입니다."}</dd><dt>비교한 거래일<dd>${home.prev ? `${home.prev} (${dow(home.prev)}). 달력의 전날이 아니라 실제 거래가 있었던 직전 거래일입니다.` : "직전 거래일 자료가 없어 등락을 계산하지 않았습니다."}</dd><dt>수집 일시<dd>${at(x.collected)}</dd><dt>마지막 정상 갱신<dd>${at(ix.built)}</dd><dt>누락 자료<dd>${x.missing.length ? `수집되지 않은 시장: ${x.missing.map((m) => ix.market_names[m]).join(", ")}. ` : ""}${gone.length ? `평소 거래하던 법인 ${goneOf(home.day)}곳의 자료가 없습니다(휴장 또는 등록 지연 여부 미확인): ${esc(gone.join(", "))}. 거래금액과 거래량 합계는 실제보다 적을 수 있습니다.` : x.missing.length ? "" : x.live ? "아직 경매 중이거나 자료를 올리지 않은 시장이 있을 수 있습니다." : "평소 거래하던 시장과 법인의 자료가 모두 있습니다."}</dd><dt>정정<dd>${x.settled ? "정정될 수 있는 기간(8일)이 지났습니다." : "거래일부터 8일 동안은 원천기관이 자료를 정정할 수 있습니다."}</dd>${x.live ? "<dt>당일 자료에 없는 것<dd>등급·크기 구분과 수산물. 등급별 가격과 수산물은 마지막 확정 거래일의 값을 날짜와 함께 표시합니다. 등락은 등급 구분 없이 시장·법인·품종·무게·포장이 같은 거래끼리 비교합니다.</dd>" : ""}<dt>범위<dd>경매 거래만 합산합니다. 정가·수의매매와 전자거래는 포함하지 않습니다. 전국 현황은 ${x.live ? "당일 자료가 있는 농산물" : "수산물을 포함한 모든 분류"}이고, 시장별 시세와 시세 분석은 농산물만 집계합니다.</dd><dt>출처<dd>${esc(ix.source)}</dd></dl></details>`;
 }
 
 // ── 메뉴와 머리 ──
 function drawMenu() {
   const now = { item: "list", market: "markets", rank: "stats", compare: "stats" }[S?.view] || S?.view, F = mem.favs.length, age = Math.round((Date.parse(today()) - Date.parse(home.day)) / 864e5);
   $("#menu").innerHTML = [["home", "시장 현황", "./"], ["list", "전체 시세", "?view=list"], ["markets", "시장별 시세", "?view=markets"], ["stats", "시세 분석", "?view=stats"], ["fav", `관심 품목${F ? ` ${F}` : ""}`, "?view=fav"]].map(([k, t, u]) => goA(u, t, "", k === now ? 'aria-current="page"' : "")).join("");
-  $("#fresh").innerHTML = `<b>${md(home.day)} 거래 기준</b> · ${age > 0 ? `${age}일 전` : "오늘"}<br>${md(ix.built.slice(0, 10))} ${ix.built.slice(11)} 갱신 · ${dayState(home.day)[1]}`; $("#favlink").innerHTML = `★ 관심 ${F}`;
+  $("#fresh").innerHTML = `<b>${md(home.day)} 거래 기준</b> · ${age > 0 ? `${age}일 전` : "오늘"}<br>${((t) => `${md(t.slice(0, 10))} ${t.slice(11)}`)(LIVE(home.day)?.at || ix.built)} 갱신 · ${dayState(home.day)[1]}`; $("#favlink").innerHTML = `★ 관심 ${F}`;
 }
 
 // 시세 분석 메뉴 안의 세 화면
@@ -44,7 +44,7 @@ const subTabs = (at) => `<p class="subtabs">${[["stats", "특징 분석", "?view
 const dash = (why) => `<span class="sub" title="${esc(why || "")}">—</span>`, cmpCell = (v, x) => (v.skip || x == null ? dash(v.skip || "비교 불가") : arrow(x)), avgOf7 = (v) => (v.trend?.avg && !v.trend.avg.skip ? v.trend.avg.pct : null);
 // 열: [이름, 숫자인가, 그리기, 정렬 값]
 const COL = {
-  no: ["순위", 1, (i, v, k) => `<span class="sub">${k + 1}</span>`], item: ["품목", 0, (i, v) => itemLink(i, `<b>${dupName(i, v)}</b>`), (v) => v.name], cat: ["분류", 0, (i, v) => `<span class="sub">${esc(v.cat)}</span>`, (v) => v.cat],
+  no: ["순위", 1, (i, v, k) => `<span class="sub">${k + 1}</span>`], item: ["품목", 0, (i, v) => itemLink(i, `<b>${dupName(i, v)}</b>`) + (v.day ? ` <small class="sub">${md(v.day)}</small>` : ""), (v) => v.name], cat: ["분류", 0, (i, v) => `<span class="sub">${esc(v.cat)}</span>`, (v) => v.cat],
   price: ["평균(kg당)", 1, (i, v) => `<span class="p">${won(v.price)}</span>`, (v) => v.price], same: ["직전 거래일 대비", 1, (i, v) => cmpCell(v, v.same), (v) => (v.skip ? null : v.same)], raw: ["전체 평균 등락", 1, (i, v) => (v.raw == null ? "—" : `<span class="sub">${signed(v.raw, (x) => x.toFixed(1))}%</span>`), (v) => v.raw],
   avg: ["7거래일 평균 대비", 1, (i, v) => (avgOf7(v) == null ? dash(v.trend?.avg?.skip || "앞선 거래일 자료 부족") : arrow(avgOf7(v))), avgOf7], swing: ["하루 평균 변동", 1, (i, v) => (v.swing == null ? dash("연속 비교할 거래일 부족") : `<b>${v.swing.toFixed(1)}%</b>`), (v) => v.swing],
   kg: ["거래량", 1, (i, v) => ton(v.kg), (v) => v.kg], vol: ["거래량 변화", 1, (i, v) => cmpCell(v, v.vol), (v) => (v.skip ? null : v.vol)], amount: ["거래대금", 1, (i, v) => eok(v.amount), (v) => v.amount], trades: ["거래 건수", 1, (i, v) => n0(v.trades), (v) => v.trades],

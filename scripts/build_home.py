@@ -22,14 +22,14 @@ FISH = re.compile("해면|내수면|해조|수산|건제품|동물|육류|난류
 GROUPS = [("fruit", "과일", {"06", "07", "08"}), ("veg", "채소", {"09", "10", "11", "12", "13", "14"}), ("sea", "수산물", {*map(str, range(61, 90)), "93"}), ("mush", "버섯", {"17"}), ("grain", "서류·곡물", {"01", "02", "03", "04", "05"}), ("herb", "약용·인삼", {"18", "19"}), ("etc", "기타", set())]
 def group_of(item): return next((k for k, _, c in GROUPS if item[:2] in c), "etc")
 
-def cells(path):
+def cells(path, spec=SPEC):
     """{규격 묶음: [kg, 금액, 건수]}: 경매의 유효 거래 중 kg으로 바꿀 수 있는 것"""
     o = json.loads(path.read_text(encoding="utf-8")); c = o["c"]; at = lambda k, i: c[k][0][c[k][2][i] if c[k][2] else 0]; out = collections.defaultdict(lambda: [0.0, 0.0, 0])
     for i, p in enumerate(o["p"]):
         if o["k"][i] or at("trade", i) != AUCTION: continue
         f = KG.get(c["unit"][1][c["unit"][2][i] if c["unit"][2] else 0]); w = f and at("uq", i) and at("uq", i) * f
         if not w: continue
-        t = out[tuple(at(k, i) for k in SPEC)]; t[0] += o["q"][i] * w; t[1] += o["a"].get(str(i), (p or 0) * o["q"][i]); t[2] += o["n"][i]
+        t = out[tuple(at(k, i) if k in spec else "" for k in SPEC)]; t[0] += o["q"][i] * w; t[1] += o["a"].get(str(i), (p or 0) * o["q"][i]); t[2] += o["n"][i]
     return out
 
 def sides(path):
@@ -126,14 +126,15 @@ def summary(items, now, before, markets):
     farm = [v for v in items.values() if not v["fish"]]; ok = [sign(v["same"]) for v in farm if not v["skip"]]; tag = lambda d: {k + (i,): x for i, c in d.items() for k, x in c.items()}; x = compare(tag(before), tag(now))
     return {"amount": x["amount"], "kg": x["kg"], "trades": x["trades"], "vol": x["vol"], "both": x["both"], "corps": x["corps"], "items": len(farm), "markets": len(markets), "up": ok.count(1), "down": ok.count(-1), "flat": ok.count(0), "none": len(farm) - len(ok)}
 
-def build(out=OUT):
+def build(out=OUT, spec=SPEC):
+    """spec을 줄이면(당일 자료: 등급·크기 없음) 두 날 모두 그 칸을 빼고 견준다. 이때 출하일지용 codes.json은 만들지 않는다"""
     ix = json.loads((out / "index.json").read_text(encoding="utf-8")); files = lambda d: {i: out / "d" / i / f"{d}.json" for i, v in ix["items"].items() if d in v["days"] and (out / "d" / i / f"{d}.json").exists()}
     open_days = [d for d in sorted(ix["days"]) if files(d)]; day = open_days[-1]; chain = [day]
     for d in reversed(open_days[:-1]):                   # 이어진 최근 거래일 8일까지. 사이에 수집하지 않은 날이 있으면 멈춘다
         gap = datetime.date.fromisoformat(chain[0]).toordinal() - datetime.date.fromisoformat(d).toordinal()
         if len(chain) == 8 or any((datetime.date.fromisoformat(d) + datetime.timedelta(k)).isoformat() not in ix["days"] for k in range(1, gap)): break
         chain.insert(0, d)
-    data = {d: {i: cells(p) for i, p in files(d).items()} for d in chain}; items, by, corps = {}, [], {}
+    data = {d: {i: cells(p, spec) for i, p in files(d).items()} for d in chain}; items, by, corps = {}, [], {}
     farm = lambda d: {i: c for i, c in data[d].items() if c and not FISH.search(ix["items"][i]["cat"])}
     for i in data[day]:
         b = data[day][i]; series = [round(sum(x[1] for x in c.values()) / sum(x[0] for x in c.values()), 1) if (c := data[d].get(i)) else None for d in chain]
@@ -162,7 +163,9 @@ def build(out=OUT):
     now, before = farm(day), farm(chain[-2]) if len(chain) > 1 else {}; markets = market_rows(now, before)
     all_sides = {d: {i: sides(p) for i, p in files(d).items()} for d in chain}
     home = {"board": board(items, all_sides[day], all_sides[chain[-2]] if len(chain) > 1 else {}, all_sides.items()), "sum": summary(items, now, before, markets), "markets": markets, "built": ix["built"], "day": day, "prev": chain[-2] if len(chain) > 1 else None, "chain": chain, "rule": RULE, "trade": AUCTION, "items": items, "by": by, "corps": corps, "areas": [k for k, n in areas.most_common() if n >= 5]}
-    st.write_bytes(out / "home.json", json.dumps(home, ensure_ascii=False, separators=(",", ":")).encode("utf-8")); codes(out, corps); return home
+    st.write_bytes(out / "home.json", json.dumps(home, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    if spec == SPEC: codes(out, corps)
+    return home
 
 def codes(out, corps):
     """출하일지 입력 칸의 보기: 품목마다 실제로 거래된 등급·크기·포장·무게를 많이 나온 순으로. 이름이 없는 값('.')은 넣지 않는다. precise/data/codes.json"""
