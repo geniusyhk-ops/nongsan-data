@@ -86,4 +86,9 @@ class Live(unittest.TestCase):
         self.assertEqual(str(c.exception), "HTTP 403 SERVICE_KEY_IS_NOT_REGISTERED_ERROR")
         with mock.patch.dict("os.environ", {"DATAGO_KEY": " TEST-KEY\n"}): self.assertEqual(st.key(), "TEST-KEY")
 
+    def test_pasted_line_breaks_are_dropped(self):
+        import r2
+        with mock.patch.dict("os.environ", {"R2_ENDPOINT": "https://x.example.com/\n", "R2_ACCESS_KEY_ID": "id\r\n", "R2_SECRET_ACCESS_KEY": " sec\n"}): b = r2.Bucket("n")
+        self.assertEqual((b.endpoint, b.key, b.secret), ("https://x.example.com", "id", "sec"))
+
 if __name__ == "__main__": unittest.main()

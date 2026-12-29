@@ -17,8 +17,9 @@ def sign(method, url, headers, payload_sha, key, secret, region, at):
     return {"x-amz-content-sha256": payload_sha, "x-amz-date": stamp, "Authorization": f"AWS4-HMAC-SHA256 Credential={key}/{scope},SignedHeaders={names},Signature={sig}"}
 
 class Bucket:
+    # 화면에 붙여 넣은 값에는 줄바꿈이 따라오기 쉽다(2026-12-29 Render). 그대로 쓰면 InvalidURL이나 서명 오류가 난다
     def __init__(self, name, endpoint=None, key=None, secret=None, tries=4, sleep=time.sleep):
-        env = os.environ; self.name = name; self.endpoint = (endpoint or env["R2_ENDPOINT"]).rstrip("/"); self.key = key or env["R2_ACCESS_KEY_ID"]; self.secret = secret or env["R2_SECRET_ACCESS_KEY"]; self.tries, self.sleep = tries, sleep; self.ops = {"쓰기": 0, "읽기": 0}
+        env = os.environ; self.name = name; self.endpoint = (endpoint or env["R2_ENDPOINT"]).strip().rstrip("/"); self.key = (key or env["R2_ACCESS_KEY_ID"]).strip(); self.secret = (secret or env["R2_SECRET_ACCESS_KEY"]).strip(); self.tries, self.sleep = tries, sleep; self.ops = {"쓰기": 0, "읽기": 0}
         if not self.endpoint.startswith(("https://", "http://127.0.0.1:")): raise ValueError("R2 주소는 https여야 합니다")
 
     def _call(self, method, key="", query="", data=b"", headers=None, ok404=False):
