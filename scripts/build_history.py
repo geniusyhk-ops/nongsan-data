@@ -29,7 +29,8 @@ def stamp(root, ix):
     """품목마다 해별 파일의 지문을 index에 적는다"""
     for v in ix["items"].values(): v.pop("h", None)
     for p in sorted((root / "h").glob("*/*.json")):
-        if p.parent.name in ix["items"]: ix["items"][p.parent.name].setdefault("h", {})[p.stem] = st.sha(p.read_bytes())[:10]
+        for k in ("items", "past"):
+            if p.parent.name in ix.get(k, {}): ix[k][p.parent.name].setdefault("h", {})[p.stem] = st.sha(p.read_bytes())[:10]
     return ix
 
 def main(folder):

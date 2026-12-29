@@ -4,7 +4,7 @@
 - 맨 위 화면이 모든 쪽의 틀이다. 품목·시장 쪽의 내용은 이어서 도는 scripts/build_pages.cjs가 채운다.
 - 검색엔진에는 공식 주소에서만 보인다: *.pages.dev는 _headers가, 저장소의 개발 화면(next/)은 자기 noindex가 막는다.
 - 원래 글꼴, 시험, 시안, 연구 자료, 기존 루트 화면은 넣지 않는다."""
-import argparse, json, re, shutil, sys
+import argparse, base64, hashlib, json, re, shutil, sys
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent; OLD = "https://geniusyhk-ops.github.io/nongsan-data/"
 WEB = (".js", ".css", ".html", ".svg", ".woff2", ".txt", ".png", ".gz", ".wasm", ".bcmap")
@@ -30,7 +30,9 @@ def build(data, site, out):
     j = (R / "journal/index.html").read_text(encoding="utf-8"); own = "connect-src 'self' https://data.antspring.com"; assert j.count(own) == 1; put(j.replace(own, f"connect-src 'self' {host}").encode(), "journal/index.html")   # 출하일지는 자체 보안 정책이 따로 있다
     put('<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>없는 주소 | 농산물 시세</title><script src="/next/paths.js"></script><script src="/next/core.js"></script><script>{const q=Core.toQuery(location.pathname,CATS);if(q)location.replace("/"+q)}</script><link rel="stylesheet" href="/fonts/ui.css"><link rel="stylesheet" href="/next/tokens.css"><link rel="stylesheet" href="/next/style.css"><main class="wrap"><section class="empty"><h1>없는 주소입니다</h1><p><a href="/">농산물 시세 홈으로 가기</a></p></section></main></html>'.encode(), "404.html")
     put(b"/next / 301\n/next/ / 301\n/next/index.html / 301\n", "_redirects")
-    csp = f"default-src 'self'; connect-src 'self' {host}; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    inline = {s for n in ("index.html", "404.html") for s in re.findall(r"<script>(.*?)</script>", (out / n).read_text(encoding="utf-8"), re.S)}; assert len(inline) == 2 and not any(re.search(r'\son[a-z]+="', p.read_text(encoding="utf-8")) for d in ("next", "journal") for p in (out / d).glob("*.js"))          # 틀에 적은 두 개만 실행된다. onclick 같은 속성은 막히므로 쓰지 않는다
+    ok = " ".join(sorted("'sha256-" + base64.b64encode(hashlib.sha256(s.replace("\r\n", "\n").encode()).digest()).decode() + "'" for s in inline))
+    csp = f"default-src 'self'; connect-src 'self' {host}; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' {ok} 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
     put(f"/*\n  Content-Security-Policy: {csp}\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n/fonts/*.woff2\n  Cache-Control: public, max-age=604800\nhttps://:project.pages.dev/*\n  X-Robots-Tag: noindex\n".encode(), "_headers")
     put(f"User-agent: *\nAllow: /\nDisallow: /*?*item=\nDisallow: /*?*view=\nSitemap: {site}sitemap.xml\n".encode(), "robots.txt")
     return out

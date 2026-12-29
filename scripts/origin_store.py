@@ -41,7 +41,7 @@ def now():
     return datetime.datetime.now(KST)
 
 def key():
-    return os.environ.get("DATAGO_KEY") or (Path.home() / "datago_key" / "datago_key.txt").read_text(encoding="utf-8").strip()
+    return os.environ.get("DATAGO_KEY", "").strip() or (Path.home() / "datago_key" / "datago_key.txt").read_text(encoding="utf-8").strip()
 
 def raise_reason(code, name=""):
     code = str(code or "").strip()

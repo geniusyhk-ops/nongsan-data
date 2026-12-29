@@ -20,8 +20,9 @@
   <nav aria-label="세부 메뉴"><div class="wrap navrow"><div id="menu"><a href="./">시장 현황</a><a href="?view=list">전체 시세</a><a href="?view=markets">시장별 시세</a><a href="?view=stats">시세 분석</a><a href="?view=fav">관심 품목</a></div><span class="gap"></span><span class="row"><p id="fresh"></p><button type="button" data-view-open>화면 설정</button></span></div></nav>
 </header>
 <main id="main" class="wrap">
-  <script>{ const m = document.currentScript.parentNode, d = m.dataset.day; try { if (d && m.dataset.path === "" && !sessionStorage.getItem("nongsan.count")) m.classList.add("precount"); } catch {} }</script>
+  <script>{ const m = document.currentScript.parentNode, d = m.dataset.day; try { if (d && m.dataset.path === "" && location.search) m.classList.add("swap"); if (d && m.dataset.path === "" && !sessionStorage.getItem("nongsan.count")) m.classList.add("precount"); } catch {} }</script>
   <p id="newdata" class="alert" role="status" hidden><b>새 시세 자료가 나왔습니다.</b> <button type="button" class="link" data-act="reload">다시 불러오기</button></p>
+  <p id="nolive" class="alert" role="status" hidden><b>오늘 경매 자료를 불러오지 못했습니다.</b> 아래는 마지막으로 확정된 자료입니다. <button type="button" class="link" data-act="reload">다시 불러오기</button></p>
   <div id="front"></div>
   <div id="page"></div>
   <div id="item" hidden>
@@ -43,7 +44,7 @@
   </div>
 </main>
 <footer class="wrap"><p>자료: 한국농수산식품유통공사 전국 공영도매시장 경매원천정보(공공데이터포털). 가격은 참고용이며 실제 정산과 다를 수 있습니다.</p><p><a href="../">기존 농수산물 시세판(160일 정산 시세)</a></p></footer>
-<div id="pop" hidden></div><div id="tip" hidden></div><div id="toast" role="status" aria-live="polite"></div>
+<div id="pop" role="dialog" hidden></div><div id="tip" hidden></div><div id="toast" role="status" aria-live="polite"></div>
 <noscript><p class="wrap note">조건 선택, 검색, 차트는 자바스크립트를 사용해야 합니다.</p></noscript>
 <script src="paths.js"></script><script src="../precise/source.js"></script><script src="../precise/calc.js"></script><script src="core.js"></script><script src="app.js"></script><script src="live.js"></script><script src="mine.js"></script><script src="pages.js"></script><script src="views.js"></script><script src="nation.js"></script><script src="board.js"></script><script src="ledger.js"></script><script src="compare.js"></script>
 </body>

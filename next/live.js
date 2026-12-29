@@ -17,7 +17,10 @@ function addOld(a, o) {
 }
 // 새로 받았을 때만 true
 const withOld = () => (olds ||= Source.old(ix).then((o) => { if (!o) return false; ix = addOld(ix, o); if (fixed) fixed = [addOld(fixed[0], o), fixed[1]]; return true; }, () => (olds = null))) ;
-async function getLive() { try { return await Source.live(); } catch { return null; } }
+// 요즘 거래가 없는 품목(철 지난 것)도 찾고 열 수 있게 이름만 넣어 둔다. 거래일은 그 품목을 열 때 withOld가 채운다. 마지막 거래가 정가수의인 품목이 많아 auc를 두지 않는다(전체 거래로 연다)
+const withPast = (a) => (a.past ? { ...a, items: { ...Object.fromEntries(Object.entries(a.past).map(([i, x]) => [i, { ...x, days: {}, vars: {} }])), ...a.items } } : a), noDays = (i) => !Object.keys(ix.items[i].days).length, offSeason = (i) => !!ix.past?.[i] && !ix.items[i].auc;
+// 실패하면 오늘 값이 없다고 알린다. 이미 받은 오늘 값이 화면에 있으면 다음 차례에 다시 받으므로 알리지 않는다
+async function getLive() { let l = null, ok = true; try { l = await Source.live(); } catch { ok = false; } $("#nolive").hidden = ok || !!LIVE(home?.day); return l; }
 const typing = () => /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || "") || popKey;
 // 열어 둔 창: 새 값이 올라오면 보던 자리 그대로 바꾼다. 무엇을 입력하거나 고르는 중이면 다음 차례에 바꾼다
 async function loadLive() {

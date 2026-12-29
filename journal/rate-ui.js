@@ -1,7 +1,7 @@
 // 빠른 기록·전국 가격평가·가락공판장 자료 가져오기의 출하일지 쪽 화면. 계산은 rate.js와 legacy.js가 한다.
 const quickEnv = (way) => ({ way, ix: ix || { items: {}, market_names: {}, days: {} }, codes, table, toast, saved: async () => { await reload(); drawHead(); }, detail: async () => { await reload(); E = null; go("write"); } });
 VIEW.quick = async (id) => { $("#page").innerHTML = '<section id="quick"></section>'; if (broken) { $("#quick").innerHTML = '<p class="empty">이 브라우저에 저장할 수 없어 출하 등록을 열지 못했습니다.</p>'; return; } await Quick.mount($("#quick"), quickEnv(id === "trade" ? "trade" : "direct")); };
-addEventListener("beforeunload", (e) => { if (Quick.dirty()) e.preventDefault(); });
+addEventListener("beforeunload", (e) => { if (Quick.dirty() || hasEdits()) e.preventDefault(); });
 
 // ── 전국 가격평가 ──
 let RT = { id: "", row: "", scope: "nat", level: "grade", by: "trades", where: "nat", rby: "area", mby: "corp", per: "season", pscope: "nat" }, RE = null;

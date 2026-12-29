@@ -97,6 +97,8 @@ def push(b):
     return len(todo), len(data)
 
 # ── 공개 저장소 ──
+def longs(ix): return [(i, y, x) for k in ("items", "past") for i, v in ix.get(k, {}).items() for y, x in v.get("h", {}).items()]
+
 def release():
     """(판 이름, {이름: 내용}, 요약). 이름에 내용의 지문이 들어 있어 같은 이름이면 언제나 같은 내용이다"""
     ix, home, codes = (json.loads((bp.OUT / f"{n}.json").read_text(encoding="utf-8")) for n in ("index", "home", "codes")); files = {}
@@ -104,8 +106,9 @@ def release():
         day = {i: (bp.OUT / "d" / i / f"{d}.json").read_bytes() for i, v in ix["items"].items() if d in v["days"]}
         v = ix["days"][d]["v"] = st.sha("".join(i + st.sha(x) for i, x in sorted(day.items())).encode())[:10]; files.update({f"d/{i}/{d}.{v}.json": x for i, x in day.items()})
     sale = {p.stem: p.read_bytes() for p in sorted(SALE.glob("*.json"))}; ix["sale"] = st.sha("".join(i + st.sha(x) for i, x in sale.items()).encode())[:10]; files.update({f"s/{ix['sale']}/{i}.json": x for i, x in sale.items()})
-    import build_history as bh; bh.stamp(bp.OUT, ix); files.update({f"h/{i}/{y}.{x}.json": (bp.OUT / "h" / i / f"{y}.json").read_bytes() for i, v in ix["items"].items() for y, x in v.get("h", {}).items()})          # 긴 흐름. 해마다 한 파일이라 지난해 것은 다시 올리지 않는다
-    if old := st.read_json(bp.OUT / "old.json"): ix["old"] = old["v"]          # 지난 날짜 상세(o/<판>/). cloud.py history가 올린다
+    old = st.read_json(bp.OUT / "old.json")
+    if old: ix["old"] = old["v"]; ix["past"] = {i: v for i, v in old.get("items", {}).items() if i not in ix["items"]}          # 지난 날짜 상세(o/<판>/)와 요즘 거래가 없는 품목(이름과 마지막 거래일만). cloud.py history가 올린다
+    import build_history as bh; bh.stamp(bp.OUT, ix); files.update({f"h/{i}/{y}.{x}.json": (bp.OUT / "h" / i / f"{y}.json").read_bytes() for i, y, x in longs(ix)})          # 긴 흐름. 해마다 한 파일이라 지난해 것은 다시 올리지 않는다
     body = {"index.json": js(ix), "home.json": js(home), "codes.json": js(codes)}; rid = ix["built"].replace("-", "").replace(":", "") + "-" + st.sha(b"".join(body.values()))[:8]
     return rid, {**files, **{f"releases/{rid}/{k}": x for k, x in body.items()}}, {"release": rid, "built": ix["built"], "day": home["day"]}
 
@@ -143,7 +146,7 @@ def prune(b, have, now):
     for r in keep:
         ix = read(b, f"releases/{r}/index.json")
         if not ix: return                                        # 하나라도 못 읽으면 아무것도 지우지 않는다
-        used |= {f"d/{i}/{d}.{ix['days'][d]['v']}.json" for i, v in ix["items"].items() for d in v["days"]} | {f"s/{ix['sale']}/"} | {f"h/{i}/{y}.{x}.json" for i, v in ix["items"].items() for y, x in v.get("h", {}).items()}
+        used |= {f"d/{i}/{d}.{ix['days'][d]['v']}.json" for i, v in ix["items"].items() for d in v["days"]} | {f"s/{ix['sale']}/"} | {f"h/{i}/{y}.{x}.json" for i, y, x in longs(ix)}
     dead = [k for k in have if (k.startswith("releases/") and k.split("/")[1] not in keep) or (k.startswith(("d/", "h/")) and k not in used) or (k.startswith("s/") and k[:k.index("/", 2) + 1] not in used)]
     r2.many(b.delete, dead); print("오래된 판 정리", len(dead), "개")
 
@@ -221,7 +224,7 @@ def history(src):
         if miss := [k for k, f in L.items() if have.get(f"o/{ver}/{k}") != f.stat().st_size]: raise r2.StoreError(f"올라가지 않은 지난 자료 {len(miss)}개")
         for f in (src / "h").glob("*/*.json"): st.write_bytes(bp.OUT / "h" / f.parent.name / f.name, f.read_bytes())
         ix = st.read_json(bp.OUT / "index.json"); bh.merge(bp.OUT, {d: {i: bh.cells(bp.OUT / "d" / i / f"{d}.json") for i, v in ix["items"].items() if d in v["days"]} for d in ix["days"]})
-        st.write_json(bp.OUT / "old.json", {"v": ver}); push(b); out = publish(p); print(f"지난 자료 {len(L)}개 중 {len(todo)}개 올림", out); return 0
+        st.write_json(bp.OUT / "old.json", {"v": ver, "items": {i: {"name": v["name"], "cat": v["cat"], "last": v["days"][-1]} for i, v in st.read_json(src / "o" / "days.json")["items"].items()}}); push(b); out = publish(p); print(f"지난 자료 {len(L)}개 중 {len(todo)}개 올림", out); return 0
     finally: unlock(b, me)
 
 def restore(dest):

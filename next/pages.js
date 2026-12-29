@@ -1,9 +1,9 @@
 // 주소, 시장 한 곳·관심 품목 화면, 통합 검색, 누르기와 입력 처리, 시작. 홈·목록·랭킹·분석 화면은 views.js
 const fromURL = (q) => {
-  const p = new URLSearchParams(q.split("#")[0]), v = p.get("view"), k = p.get("sort"), kind = p.get("kind") in KINDS ? p.get("kind") : "farm", cat = Object.values(home.items).some((x) => x.cat === p.get("cat")) ? p.get("cat") : ""; if (p.get("item")) return itemURL(p);
-  if (v === "rank" || (v === "list" && k in RANKS && k !== "amount")) return { view: "rank", sort: k in RANKS ? k : "up", kind, cat };          // 7단계까지의 ?view=list&sort=up 주소도 같은 순위로 연다
-  if (v === "list") { const s = COL[k]?.[3] ? k : k === "name" ? "item" : "amount"; return { view: "list", sort: s, dir: { up: 1, down: -1 }[p.get("dir")] || (COL[s][1] ? -1 : 1), kind, cat }; }
-  if (v === "market" && ix.market_names[p.get("market")]) return { view: "market", market: p.get("market"), corp: home.corps[p.get("corp")] ? p.get("corp") : "" }; if (v === "compare") return { view: "compare", items: [...new Set((p.get("items") || "").split(","))].filter((i) => ix.items[i] && home.items[i]).slice(0, 4), span: [30, 90, 180, 365].includes(+p.get("span")) ? +p.get("span") : 90 };
+  const p = new URLSearchParams(q.split("#")[0]), v = p.get("view"), k = p.get("sort"), kind = hasKey(KINDS, p.get("kind")) ? p.get("kind") : "farm", cat = Object.values(home.items).some((x) => x.cat === p.get("cat")) ? p.get("cat") : ""; if (p.get("item")) return itemURL(p);
+  if (v === "rank" || (v === "list" && hasKey(RANKS, k) && k !== "amount")) return { view: "rank", sort: hasKey(RANKS, k) ? k : "up", kind, cat };          // 7단계까지의 ?view=list&sort=up 주소도 같은 순위로 연다
+  if (v === "list") { const s = hasKey(COL, k) && COL[k][3] ? k : k === "name" ? "item" : "amount"; return { view: "list", sort: s, dir: { up: 1, down: -1 }[p.get("dir")] || (COL[s][1] ? -1 : 1), kind, cat }; }
+  if (v === "market" && hasKey(ix.market_names, p.get("market"))) return { view: "market", market: p.get("market"), corp: hasKey(home.corps, p.get("corp")) ? p.get("corp") : "" }; if (v === "compare") return { view: "compare", items: [...new Set((p.get("items") || "").split(","))].filter((i) => hasKey(ix.items, i) && (home.items[i] || ix.items[i].last)).slice(0, 4), span: [30, 90, 180, 365].includes(+p.get("span")) ? +p.get("span") : 90 };
   return { view: ["fav", "markets", "stats"].includes(v) ? v : "home" };
 };
 function pageURL(s) {
@@ -21,6 +21,7 @@ const drawPage = () => (S.view === "home" || ($("#front").innerHTML = ""), { hom
 // ── 관심 품목의 최신 시세 ──
 // 최근 이틀을 먼저 받아 값과 거래일을 보이고(early), 7거래일 평균과 흐름은 그 뒤에 채운다
 async function favNow(f, signal, early) {
+  if (noDays(f.s.item)) await withOld();
   const days = Object.keys(ix.items[f.s.item].days).sort().reverse(), got = []; let d0 = days[0];
   for (let i = 0, n = 2; i < Math.min(12, days.length); i += n, n = 5) { const part = days.slice(i, i + n); await load(f.s.item, part, signal); for (const d of part) { const s = Calc.stats(Calc.pick([tables.get(f.s.item + "/" + d)], f.s.cond)); if (s.trades) got.push({ d, s }); } if (got.length >= 9) break; if (!i && got.length) early(got[0]); }
   if (!got.length) return { none: 1 }; const [a] = block(got[0].d), run = got.filter((x) => x.d >= a), pack = f.s.unit !== "kg" && new Set(run.flatMap((x) => x.s.packs)).size === 1, v = (s) => (pack ? s.perPack : s.perKg), day = got[0], prev = run[1], w = run.slice(0, 7), sum = (k) => w.reduce((x, y) => x + y.s[k], 0);
@@ -72,12 +73,12 @@ async function drawFavPage() {
 
 // ── 통합 검색 ──
 let hits = [], hi = -1;
-const wordURL = (h) => (h.cond ? toURL(fresh(h.item, h.cond)) : h.item ? toURL(fresh(h.item, h.variety ? { variety: [h.variety] } : {})) : `?view=market&market=${h.market}${h.corp ? "&corp=" + h.corp : ""}`), wordName = (h) => (h.vname ? `${h.name} ${h.vname}` : h.name), wordOK = (h) => (h.item ? ix.items[h.item] : ix.market_names[h.market] && (!h.corp || home.corps[h.corp])), wordLink = (h) => (wordOK(h) ? `<a href="${esc(wordURL(h))}" data-go="${esc(wordURL(h))}">${esc(wordName(h))}</a>` : "");
+const wordURL = (h) => (h.cond ? toURL(fresh(h.item, h.cond)) : h.item ? toURL(fresh(h.item, h.variety ? { variety: [h.variety] } : {})) : `?view=market&market=${h.market}${h.corp ? "&corp=" + h.corp : ""}`), wordName = (h) => (h.vname ? `${h.name} ${h.vname}` : h.name), wordOK = (h) => (h.item ? hasKey(ix.items, h.item) : hasKey(ix.market_names, h.market) && (!h.corp || hasKey(home.corps, h.corp))), wordLink = (h) => (wordOK(h) ? `<a href="${esc(wordURL(h))}" data-go="${esc(wordURL(h))}">${esc(wordName(h))}</a>` : "");
 function suggest() {
   const q = $("#q").value.trim(), box = $("#hits"), groups = []; if (q) { const a = Core.search(ix, q, Calc, 14), p = Core.places(home, ix.market_names, q, Calc.chosung), best = (l) => Math.min(...l.map((x) => x.s)), G = [["품목", a.filter((h) => !h.variety).slice(0, 5)], ["품종", a.filter((h) => h.variety).slice(0, 6)], ["시장", p.filter((h) => !h.corp)], ["법인", p.filter((h) => h.corp)]].filter(([, l]) => l.length); const f = Core.phrase(home, ix, q, Calc); if (f) groups.push(["이 조건으로 바로 보기", [f]]); groups.push(...G.sort((x, y) => best(x[1]) - best(y[1]))); }
   else { const w = mem.words.filter(wordOK); if (w.length) groups.push(["최근 검색", w]); const f = mem.favs.slice(0, 5).map((x) => ({ fav: favURL(x), name: favName(x).name, more: favName(x).rest })); if (f.length) groups.push(["관심 품목", f]); }
   hits = groups.flatMap((g) => g[1]); hi = q && hits.length ? 0 : -1; let i = 0; const dup = {}; hits.forEach((h) => (dup[wordName(h)] = (dup[wordName(h)] || 0) + 1));
-  box.innerHTML = groups.map(([t, l]) => `<p>${t}</p>` + l.map((h) => `<div role="option" id="h${i}" data-hit="${i++}"><b>${esc(Core.label(h))}</b><small>${esc(h.more || (h.corp ? ix.market_names[h.market] + " 법인" : h.market ? "도매시장" : h.cat + (dup[wordName(h)] > 1 ? ` · 코드 ${h.item}` : "")))}</small></div>`).join("")).join("") || (q ? `<p>'${esc(q)}'에 해당하는 품목·품종·시장·법인이 없습니다. 검색어를 줄이거나 초성(예: ㅅㅎ) 또는 여러 조건(예: 가락 설향 2kg 특)으로 검색해 주세요.</p><p>많이 거래된 품목</p><div class="chips" style="padding:2px 10px 10px">${ranked("amount").slice(0, 8).map(([i, v]) => itemLink(i, esc(v.name))).join("")}</div>` : "");
+  box.innerHTML = groups.map(([t, l]) => `<p>${t}</p>` + l.map((h) => `<div role="option" id="h${i}" data-hit="${i++}"><b>${esc(Core.label(h))}</b><small>${esc(h.more || (h.corp ? ix.market_names[h.market] + " 법인" : h.market ? "도매시장" : h.cat + (ix.items[h.item]?.last && noDays(h.item) ? ` · 마지막 거래 ${ix.items[h.item].last}` : "") + (dup[wordName(h)] > 1 ? ` · 코드 ${h.item}` : "")))}</small></div>`).join("")).join("") || (q ? `<p>'${esc(q)}'에 해당하는 품목·품종·시장·법인이 없습니다. 검색어를 줄이거나 초성(예: ㅅㅎ) 또는 여러 조건(예: 가락 설향 2kg 특)으로 검색해 주세요.</p><p>많이 거래된 품목</p><div class="chips" style="padding:2px 10px 10px">${ranked("amount").slice(0, 8).map(([i, v]) => itemLink(i, esc(v.name))).join("")}</div>` : "");
   box.hidden = !box.innerHTML; $("#q").setAttribute("aria-expanded", !box.hidden); mark();
 }
 const mark = () => { document.querySelectorAll("#hits [data-hit]").forEach((x, i) => { x.setAttribute("aria-selected", i === hi); if (i === hi) x.scrollIntoView({ block: "nearest" }); }); $("#q").setAttribute("aria-activedescendant", hi >= 0 ? "h" + hi : ""); }, hide = () => { $("#hits").hidden = true; $("#q").setAttribute("aria-expanded", false); };
@@ -146,6 +147,7 @@ document.addEventListener("submit", (e) => {
   if (f === "home" && readPrice("#hp")) { const v = $("#hc").value, x = v === "last" ? mem.last : mem.favs[+v.slice(1)].s; go({ ...fresh(x.item), cond: x.cond, tab: "mine", focus: true }); }
 });
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Tab" && popKey) { const f = [...document.querySelectorAll("#pop button, #pop input")].filter((x) => !x.disabled && x.offsetParent), i = f.indexOf(document.activeElement), to = e.shiftKey ? i - 1 : i + 1; if (i < 0 || !f[to]) { e.preventDefault(); f.at(i < 0 || !e.shiftKey ? 0 : -1).focus(); } }          // 창을 닫기 전에는 초점이 뒤 화면으로 빠지지 않는다
   if (e.key === "Escape") { if (popKey) ACT.close(); if (e.target.id === "q") e.preventDefault(); hide(); tipOff(); } if (e.key === "/" && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); $("#q").focus(); }
   if (e.target.id === "q" && !e.isComposing && ["ArrowDown", "ArrowUp"].includes(e.key) && hits.length) { e.preventDefault(); hi = (hi + (e.key === "ArrowDown" ? 1 : hits.length - (hi < 0 ? 0 : 1))) % hits.length; mark(); }
   if (e.target.id === "q" && e.key === "Enter" && e.isComposing) e.preventDefault();
@@ -166,6 +168,6 @@ let mixed = false; const grab = Source.file, soon = getLive();          // live.
 const pairOK = ([a, b]) => a.built === b.built && b.sum && b.markets, both = (how) => Promise.all([grab("index.json", how), grab("home.json", how)]);
 both().then(async (r) => { if (pairOK(r)) return r; const x = await both("reload"); mixed = !pairOK(x); return x; }).then(async (r) => {
   if (document.readyState === "loading") await new Promise((f) => document.addEventListener("DOMContentLoaded", f, { once: true }));          // 자료가 뒤쪽 화면 코드보다 먼저 오면 그릴 함수가 아직 없다
-  fixed = r; [ix, home] = withLive(r, await soon); try { mem = Core.read(localStorage, ...known()); } catch {} mem.favs = mem.favs.map((f) => ({ ...f, id: favId(f.s) }));
-  const q = here(), first = !q && mem.favs.find((f) => f.id === mem.home), s = first ? fromURL(favURL(first)) : fromURL(q); if (!s) toast("주소에 해당하는 품목이 없어 전국 시세를 표시합니다"); go(s || { view: "home" }, "replace"); document.body.dataset.ready = 1;
-}).catch((e) => { console.error(e); $("#boot")?.remove(); $("#page").insertAdjacentHTML("afterbegin", '<section class="empty" id="boot"><p>시세 자료를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.</p><button type="button" class="main" onclick="location.reload()">다시 불러오기</button></section>'); });
+  fixed = [withPast(r[0]), r[1]]; [ix, home] = withLive(fixed, await soon); try { mem = Core.read(localStorage, ...known()); } catch {} mem.favs = mem.favs.map((f) => ({ ...f, id: favId(f.s) }));
+  const q = here(), first = !q && mem.favs.find((f) => f.id === mem.home), s = first ? fromURL(favURL(first)) : fromURL(q); if (!s) toast("주소에 해당하는 품목이 없어 전국 시세를 표시합니다"); $("#main").classList.remove("swap"); go(s || { view: "home" }, "replace"); document.body.dataset.ready = 1;
+}).catch((e) => { console.error(e); $("#main").classList.remove("swap"); $("#boot")?.remove(); $("#page").insertAdjacentHTML("afterbegin", '<section class="empty" id="boot"><p>시세 자료를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.</p><button type="button" class="main" data-act="reload">다시 불러오기</button></section>'); });

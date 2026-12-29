@@ -9,7 +9,7 @@
 - 같은 거래를 다시 보낸 줄(값을 고쳐 보낸 것 포함)은 나중 것 하나만 쓴다.
 - 품종과 상자 무게가 같은 전국 거래의 가운데 값보다 TYPO배 넘게 비싼 줄은 입력 오류로 보고 뺀다(11,000원짜리가 8,008,500원으로 올라온 일이 있다). 뺀 건수는 화면에 적는다.
 - 받지 못한 시장, 줄 수가 크게 준 시장은 앞서 공개한 값을 그대로 둔다. 원표번호·순번·낙찰 시각은 공개하지 않는다(시장별 마지막 시각만)."""
-import collections, concurrent.futures, http.client, json, os, statistics, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import collections, concurrent.futures, http.client, json, os, re, statistics, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 from decimal import Decimal
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -30,7 +30,7 @@ def page(day, market, no, size=1000):
     except urllib.error.HTTPError as e:         # 주소에 키가 있으므로 오류 내용에 주소를 적지 않는다
         body = e.read().decode("utf-8", "replace")
         if e.code == 429 and '"23"' not in body: raise st.RateLimited("HTTP 429") from None
-        raise (st.Fatal if e.code in (401, 403) else st.ApiError)(f"HTTP {e.code}") from None
+        raise (st.Fatal if e.code in (401, 403) else st.ApiError)(" ".join([f"HTTP {e.code}", *re.findall(r"[A-Z_]+_ERROR", body)[:1]])) from None          # 거절 사유 이름만 남긴다
     except (OSError, http.client.HTTPException) as e: raise st.ApiError(type(e).__name__) from None
     return st.parse_body(text)
 

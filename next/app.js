@@ -26,11 +26,12 @@ function toURL(s) {
   for (const [k, d] of [["tab", "market"], ["by", "corp"], ["dim", "variety"], ["mode", "all"]]) if (s[k] !== d) p.set(k, s[k]); if (s.unit !== "auto") p.set("per", s.unit); if (s.focus) p.set("focus", 1);
   return "?" + p;
 }
+const hasKey = (o, k) => k != null && Object.hasOwn(o, k);          // 주소에서 온 값은 "constructor" 같은 내부 이름일 수 있어 in이나 o[k]로 보지 않는다
 function itemURL(p) {
-  const s = fresh(p.get("item")); if (!ix.items[s.item]) return null; s.cond = {};
-  for (const k in Calc.DIMS) { const v = p.getAll(k).slice(0, 40); if (v.length && !(k === "trade" && v[0] === "all")) s.cond[k] = v; }
+  if (!hasKey(ix.items, p.get("item"))) return null; const s = fresh(p.get("item")); s.cond = {};
+  for (const k in Calc.DIMS) { const v = p.getAll(k).filter((x) => k !== "wt" || x.includes("|")).slice(0, 40); if (v.length && !(k === "trade" && v[0] === "all")) s.cond[k] = v; }
   const one = (k, ok) => { const v = p.get(k); if (v !== null && ok(v)) s[k] = v; }, day = (v) => /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v));
-  one("period", (v) => v in PERIODS); if (+s.period > 90) s.period = "90"; one("from", day); one("to", day); one("tab", (v) => v in TABS); if (["kg", "pack"].includes(p.get("per"))) s.unit = p.get("per"); one("by", (v) => v in BY); one("dim", (v) => v in SPECS); one("mode", (v) => v in MODES); s.focus = p.get("focus") === "1";
+  one("period", (v) => hasKey(PERIODS, v)); if (+s.period > 90) s.period = "90"; one("from", day); one("to", day); one("tab", (v) => hasKey(TABS, v)); if (["kg", "pack"].includes(p.get("per"))) s.unit = p.get("per"); one("by", (v) => hasKey(BY, v)); one("dim", (v) => hasKey(SPECS, v)); one("mode", (v) => hasKey(MODES, v)); s.focus = p.get("focus") === "1";
   if (s.period === "custom" && !(s.from && s.to && s.from <= s.to)) s.period = "last"; s.from = cap(s.from, s.to); return s;
 }
 // 상세 자료는 하루치가 커서 한 번에 석 달까지만 받는다. 더 긴 흐름은 하루 한 값인 아래 긴 흐름이 맡는다
@@ -67,17 +68,20 @@ function need(s, all = Object.keys(ix.items[s.item].days).sort()) {
   if (all.length <= 40) return all.reverse(); const last = all.at(-1), end = Object.keys(ix.days).sort().at(-1), base = shift(last, -30), ly = shift(last, -365), a = s.period === "custom" ? shift(s.from, -14) : +s.period ? shift(end, 1 - s.period) : base, b = s.period === "custom" ? s.to : last;
   return all.filter((d) => d >= base || (d >= a && d <= b) || (d >= shift(ly, -3) && d <= shift(ly, 3))).reverse();
 }
-async function open() {
+const FAILED = () => `<div class="empty"><p>자료를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</p>${btn("다시 불러오기", "retry", "", "main")}</div>`;
+function wipe(item) { M = null; $("#head").innerHTML = `<h1>${esc(ix.items[item].name)}</h1>`; $("#sum").innerHTML = '<p class="wait">시세를 불러오는 중입니다…</p>'; for (const x of ["#nat", "#natc", "#kinds", "#now"]) put(x, ""); $("#part").innerHTML = $("#ledger").innerHTML = $("#notice").innerHTML = $("#trend").innerHTML = $("#tabs").innerHTML = $("#tab").innerHTML = $("#basis").innerHTML = $("#long").innerHTML = $("#story").innerHTML = $("#rel").innerHTML = ""; }
+async function open(again) {          // again: 다 그린 화면에 지난 날짜만 더한다. 나온 값을 "불러오는 중"으로 되돌리지 않는다
+  if (noDays(S.item)) { const s = S; abort?.abort(); wipe(S.item); await withOld(); if (S !== s) return; if (noDays(S.item)) return void ($("#sum").innerHTML = FAILED()); }          // 철 지난 품목은 거래일부터 받는다
   if (S.period === "custom" && S.from < Object.keys(ix.items[S.item].days).sort()[0]) { const s = S; await withOld(); if (S !== s) return; }
-  const was = abort, me = (abort = new AbortController()), item = S.item, days = need(S), keep = isBaked() && !M, jobs = [days.slice(0, 2), days.slice(2)].map((d) => load(item, d, me.signal)); jobs.forEach((j) => j.catch(() => {})); was?.abort();
-  if (!keep && !days.some((d) => tables.has(item + "/" + d))) { M = null; $("#head").innerHTML = `<h1>${esc(ix.items[item].name)}</h1>`; $("#sum").innerHTML = '<p class="wait">시세를 불러오는 중입니다…</p>'; for (const x of ["#nat", "#natc", "#kinds", "#now"]) put(x, ""); $("#part").innerHTML = $("#ledger").innerHTML = $("#notice").innerHTML = $("#trend").innerHTML = $("#tabs").innerHTML = $("#tab").innerHTML = $("#basis").innerHTML = $("#long").innerHTML = $("#story").innerHTML = $("#rel").innerHTML = ""; }
+  const was = abort, me = (abort = new AbortController()), item = S.item, days = need(S), keep = again || (isBaked() && !M), jobs = [days.slice(0, 2), days.slice(2)].map((d) => load(item, d, me.signal)); jobs.forEach((j) => j.catch(() => {})); was?.abort();
+  if (!keep && !days.some((d) => tables.has(item + "/" + d))) wipe(item);
   const still = () => S.item === item && S.view === "item";
   try {
     await jobs[0]; if (still() && !keep) render(days.length > 2);
-    await jobs[1]; if (still()) render(); const first = !olds; if ((await withOld()) && first && still()) return open();
+    await jobs[1]; if (still()) render(); const first = !olds; if ((await withOld()) && first && still()) return open(true);
   } catch (e) {
     if (e.name === "AbortError" || me.signal.aborted) return;
-    if (!days.some((d) => tables.has(item + "/" + d))) { if (keep) return $("#notice").insertAdjacentHTML("afterbegin", `<p class="alert"><b>새 자료를 불러오지 못했습니다.</b> 아래는 이 쪽을 만들 때의 값입니다. ${btn("다시 불러오기", "retry", "", "link")}</p>`); $("#sum").innerHTML = `<div class="empty"><p>자료를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</p>${btn("다시 불러오기", "retry", "", "main")}</div>`; }
+    if (!days.some((d) => tables.has(item + "/" + d))) { if (keep) return $("#notice").insertAdjacentHTML("afterbegin", `<p class="alert"><b>새 자료를 불러오지 못했습니다.</b> 아래는 이 쪽을 만들 때의 값입니다. ${btn("다시 불러오기", "retry", "", "link")}</p>`); $("#sum").innerHTML = FAILED(); }
     else { await Promise.allSettled(days.filter((d) => flying.has(item + "/" + d)).map((d) => flying.get(item + "/" + d).p)); if (!still()) return; render(); $("#notice").insertAdjacentHTML("afterbegin", `<p class="alert"><b>일부 날짜를 불러오지 못했습니다.</b> 불러온 날짜만으로 계산했습니다(불러오지 못한 날짜: ${days.filter((d) => !tables.has(item + "/" + d)).map(md).join(", ")}). ${btn("다시 불러오기", "retry", "", "link")}</p>`); }
   }
 }
@@ -141,7 +145,7 @@ function drawHead() {
 }
 const whyNone = (d) => { const x = ix.days[d]; if (!x) return "수집하지 않은 날짜라 거래가 있었는지 알 수 없습니다"; if (x.live) return noSize(S.cond) ? `당일 자료에는 ${noSize(S.cond)} 구분이 없습니다. 다음 날 새벽 확정 자료에 표시됩니다` : tradeKey(S.cond) !== "auction" ? "당일 자료는 경매만 제공합니다" : +S.item.slice(0, 2) >= 20 ? "당일 자료에 없는 분류입니다. 다음 날 새벽 확정 자료에 표시됩니다" : "아직 이 조건의 경매 자료가 등록되지 않았습니다"; const mk = S.cond.market || Object.keys(ix.market_names); if (mk.some((m) => x.missing.includes(m))) return "일부 시장을 수집하지 못한 날입니다"; const c = S.cond.corp?.map((k) => home.corps[k]).filter(Boolean); if (c?.length && c.every(([n, m]) => (x.absent[m] || []).includes(n))) return "평소 거래하던 이 법인의 자료가 없습니다(휴장인지 누락인지 확인되지 않음)"; if (mk.every((m) => x.closed.includes(m))) return "시장에 거래가 없던 날입니다(휴장으로 보이지만 공식 확인은 아님)"; return "시장은 열렸지만 이 조건의 거래가 없습니다"; };
 function drawNotice() {
-  const p = []; if (S.period === "last" && M.day && M.day < M.newest && !(N?.one && M.day < N.day && S.cond.variety)) p.push([2, `${M.newest} (${dow(M.newest)}): ${whyNone(M.newest)}. 가장 가까운 거래일인 <b>${M.day} (${dow(M.day)})</b>을 표시합니다.`]); if (!M.partial && !M.item.auc) p.push([2, "수집한 기간에 경매 거래가 없는 품목이라 전체 거래로 표시합니다."]);
+  const p = [], gone = offSeason(S.item); if (gone && S.period === "last" && M.day) p.push([2, `요즘 거래가 없는 품목입니다. 마지막 거래일인 <b>${M.day} (${dow(M.day)})</b>의 값이며 <b>오늘 시세가 아닙니다</b>.`]); else if (S.period === "last" && M.day && M.day < M.newest && !(N?.one && M.day < N.day && S.cond.variety)) p.push([2, `${M.newest} (${dow(M.newest)}): ${whyNone(M.newest)}. 가장 가까운 거래일인 <b>${M.day} (${dow(M.day)})</b>을 표시합니다.`]); if (!M.partial && !M.item.auc && !gone) p.push([2, "수집한 기간에 경매 거래가 없는 품목이라 전체 거래로 표시합니다."]);
   for (const n of M.notes || []) if (n.level === 3 && n.id !== "none") p.push([3, `<b>${esc(n.title)}</b> ${esc(n.text)}`]); $("#notice").innerHTML = p.map(([l, x]) => `<p class="alert l${l}">${x}</p>`).join("");
 }
 function drawEmpty() {
@@ -194,7 +198,7 @@ function sentences() {
 // ── 추이 그림: 위는 가격 선, 아래는 거래량 막대. 축을 둘로 겹치지 않는다 ──
 const LINES = { med: ["중앙가격", "#5b5bd6", (s) => M.sp(s)?.median, "3 4"], max: ["최고", "#a8457f", (s) => M.sp(s)?.max, "12 4 3 4"], min: ["최저", "#0a8f8f", (s) => M.sp(s)?.min, "5 2"] };
 function trendRows(every) {                          // 이동평균은 켰을 때와 CSV에서만 계산한다
-  const multi = M.from !== M.to, [a, b] = multi ? [M.from, M.to] : M.block, out = [];        // 여러 날을 선택하면 표·통계와 같은 기간만 그린다
+  const multi = M.from !== M.to, [a, b] = multi ? [M.from, M.to] : offSeason(S.item) ? [M.block[0], M.run.at(-1)] : M.block, out = [];        // 여러 날을 선택하면 표·통계와 같은 기간만 그린다
   for (let d = a; d <= b; d = shift(d, 1)) { const s = M.byDay.get(d), ok = s?.trades ? s : null; out.push({ d, s: ok, avg: M.v(ok), ma7: ok && (every || chart.on.has("ma7")) && M.run.indexOf(d) >= 6 ? M.v(M.back(7, d).stat) : null, ma30: ok && chart.on.has("ma30") && M.run.indexOf(d) >= 29 ? M.v(M.back(30, d).stat) : null }); }
   return chart.zoom ? out.filter((r) => r.d >= chart.zoom[0] && r.d <= chart.zoom[1]) : out;
 }
@@ -222,7 +226,7 @@ function plot() {
   if (band.length) R.forEach((r, i) => band[i] && g.push(`<line x1="${X(i)}" x2="${X(i)}" y1="${Y(band[i][0])}" y2="${Y(band[i][1])}" stroke="#bcd8cd" stroke-width="${Math.min(14, bw)}"/>`));
   for (const [name, h, f, w, dash, mkLine] of lines) { const pts = R.map((r, i) => [X(i), f(r)]).filter((p) => p[1] != null).map(([x, v]) => [x, Y(v)]); g.push(`<polyline points="${pts.map((p) => p.join()).join(" ")}" fill="none" stroke="${h}" stroke-width="${w}" ${dash ? `stroke-dasharray="${dash}"` : ""}/>`); if (mkLine && pts.length) g.push(`<text x="${pts[0][0]}" y="${pts[0][1] - 9}" style="fill:${h};font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:4px">${esc(name)}</text>`); if (R.length < 45 && (!dash || mkLine)) g.push(pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${w > 2 ? 4 : 3}" fill="${h}" stroke="#fff" stroke-width="1.5"/>`).join("")); }
   R.forEach((r, i) => r.s && g.push(`<rect x="${X(i) - bw / 2}" y="${base - Q(vol(r))}" width="${bw}" height="${Q(vol(r))}" rx="2" fill="${r.d === M.day ? "#116447" : "#b5cabf"}"/>`));
-  const every = Math.ceil(R.length / ((W - L) / 74)); R.forEach((r, i) => i % every === (R.length - 1) % every && g.push(`<text x="${Math.min(X(i), W - 32)}" y="${base + 17}" text-anchor="middle" ${r.d === M.day ? 'class="v"' : ""}>${md(r.d)}</text>`));
+  const every = Math.ceil(R.length / ((W - L) / 100)); R.forEach((r, i) => i % every === (R.length - 1) % every && g.push(`<text x="${Math.min(X(i), W - 32)}" y="${base + 17}" text-anchor="middle" ${r.d === M.day ? 'class="v"' : ""}>${md(r.d)}</text>`));
   const li = R.findIndex((r) => r.d === M.day); if (li >= 0 && R[li].avg != null && chart.on.has("avg")) g.push(`<text class="v" x="${Math.min(X(li), W - 34)}" y="${Y(R[li].avg) + (li && R.slice(0, li).findLast((r) => r.s)?.avg > R[li].avg ? 22 : -10)}" text-anchor="middle">${n0(R[li].avg)}</text>`);
   if (chart.on.has("peak")) { const a = R.map((r, i) => [r.avg, i]).filter((x) => x[0] != null).sort((x, y) => x[0] - y[0]); for (const [v, i, t, dy] of [[...a.at(-1), "가장 높은 날", -14], [...a[0], "가장 낮은 날", 24]]) g.push(`<circle cx="${X(i)}" cy="${Y(v)}" r="7" fill="none" stroke="#18221e" stroke-width="2"/><text class="v" x="${Math.max(L + 60, Math.min(X(i), W - 66))}" y="${Y(v) + dy}" text-anchor="middle">${t} ${n0(v)}</text>`); }
   el.innerHTML = `<svg viewBox="0 0 ${W} ${base + 24}" height="${base + 24}" role="img" aria-label="${esc(condText())} 일자별 평균가격과 거래량. 표 버튼으로 수치를 볼 수 있습니다">${g.join("")}<text x="${L - 8}" y="${H + 14}" text-anchor="end">${cash ? "거래대금" : box ? "상자" : "kg"}</text><text x="${L - 8}" y="${H + 30}" text-anchor="end">${cash ? eok(top) : n0(top)}</text><line x1="${L}" x2="${W}" y1="${base}" y2="${base}" stroke="#8b9a94"/><rect id="sel" y="10" height="${base - 10}" width="0" fill="#11644722"/><line id="cross" y1="10" y2="${base}" stroke="#18231f" visibility="hidden"/></svg><p class="note">날짜를 선택하면 해당 날짜의 시장별 거래를, 가로로 드래그하면 선택한 기간을 확대하여 표시합니다. 가격 축은 0부터 시작하지 않을 수 있습니다. 막대는 거래량입니다.</p>`;
@@ -410,7 +414,7 @@ function download(name, text, type) { const a = document.createElement("a"); a.d
 // ── 선택하는 창 ──
 let popKey = null, popFrom = null;
 function closePop() { if (popKey) { $("#pop").hidden = true; popKey = null; } }
-function place(at) { const p = $("#pop"), b = at.getBoundingClientRect(); p.hidden = false; p.style.top = b.bottom + scrollY + 5 + "px"; p.style.left = Math.max(8, Math.min(b.left, document.documentElement.clientWidth - p.offsetWidth - 8)) + "px"; }
+function place(at) { const p = $("#pop"), b = at.getBoundingClientRect(); p.hidden = false; p.setAttribute("aria-label", popKey === "cols" ? "표에 보일 열" : Calc.DIMS[popKey] + " 선택"); p.style.top = b.bottom + scrollY + 5 + "px"; p.style.left = Math.max(8, Math.min(b.left, document.documentElement.clientWidth - p.offsetWidth - 8)) + "px"; }
 function openPop(k, at) {
   if (popKey === k) return closePop(); popKey = k; popFrom = at; const o = [...Calc.options(M.pickScope(k), S.cond, k)], seen = new Set(o.map((x) => x[0])), other = new Map(); // 이 기간에는 없지만 다른 날에 있는 것
   for (const t of [...M.all].reverse()) for (const [v, x] of Calc.options([t], S.cond, k)) { if (!seen.has(v)) { seen.add(v); o.push([v, { ...x, trades: 0 }]); } if (x.trades && !other.has(v)) other.set(v, t.day); }
@@ -418,4 +422,4 @@ function openPop(k, at) {
   $("#pop").innerHTML = `<div class="row"><b>${Calc.DIMS[k]}</b><small>여러 개 선택할 수 있습니다</small></div>${k === "variety" && o.some(([, x]) => x.name === "품종 미구분") ? `<p class="note">거래가 적은 품종도 합치지 않고 따로 집계합니다. '품종 미구분'은 법인이 품종을 적지 않았거나 확인되지 않은 거래입니다.${ix.days[M.day]?.moved?.[S.item] ? ` ${md(M.day)}에는 품종 코드가 잘못된 ${n0(ix.days[M.day].moved[S.item])}건을 법인이 적은 품종 이름으로 바로잡았습니다.` : ""}</p>` : ""}${o.length > 8 ? `<input type="search" data-key="popq" placeholder="이름 찾기" aria-label="${Calc.DIMS[k]} 이름 찾기">` : ""}<div class="list">${o.map(([v, x]) => { const d = other.get(v), none = !x.trades && !d; return `<label class="${none ? "none" : ""}"><input type="checkbox" data-pop="${k}" value="${esc(v)}" ${on.includes(v) ? "checked" : ""} ${none && !on.includes(v) ? "disabled" : ""}><span>${esc(x.name)}</span><small>${x.trades ? n0(x.trades) + "건" : d ? d.slice(5) + " 거래" : "맞는 거래 없음"}</small>${k === "market" ? btn(fav(v) ? "★" : "☆", "mark", v, "star", `aria-label="${esc(x.name)} 관심 시장"`) : ""}</label>`; }).join("")}</div><div class="row">${btn("적용", "apply", k, "main")}${btn("전체로", "clear", k)}<span class="gap"></span>${btn("닫기", "close")}</div>`;
   place(at); ($("#pop input[type=search]") || $("#pop input:not(:disabled)"))?.focus();
 }
-function openCols(id, at) { if (popKey === "cols") return closePop(); popKey = "cols"; popFrom = at; $("#pop").innerHTML = `<b>표에 보일 열</b><div class="list">${T[id].cols.slice(1).map((c) => `<label><input type="checkbox" data-col="${id}" value="${c.k}" ${T[id].hide.has(c.k) ? "" : "checked"}><span>${c.t}</span></label>`).join("")}</div>${btn("닫기", "close")}`; place(at); }
+function openCols(id, at) { if (popKey === "cols") return closePop(); popKey = "cols"; popFrom = at; $("#pop").innerHTML = `<b>표에 보일 열</b><div class="list">${T[id].cols.slice(1).map((c) => `<label><input type="checkbox" data-col="${id}" value="${c.k}" ${T[id].hide.has(c.k) ? "" : "checked"}><span>${c.t}</span></label>`).join("")}</div>${btn("닫기", "close")}`; place(at); $("#pop input").focus(); }

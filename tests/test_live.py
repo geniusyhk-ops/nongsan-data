@@ -1,5 +1,5 @@
 """당일 경매(live.py) 시험. 지어낸 거래만 쓰고 API와 저장소는 부르지 않는다."""
-import datetime, json, sys, unittest
+import datetime, io, json, sys, unittest, urllib.error
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -79,5 +79,11 @@ class Live(unittest.TestCase):
     def test_all_down_publishes_nothing(self):
         def fetch(d, m, p): raise st.ApiError("HTTP 500")
         with mock.patch.dict("os.environ", {"DATA_URL": "x"}), mock.patch.object(live, "read", lambda b, k: {"day": "2026-12-25", "release": "r"} if k == "current.json" else None), mock.patch.object(st, "now", lambda: datetime.datetime(2026, 12, 26, 7, tzinfo=st.KST)): self.assertEqual(live.run(None, fetch, lambda s: None), 1)
+
+    def test_refusal_says_why_without_the_key(self):
+        def deny(*a, **k): raise urllib.error.HTTPError("http://x?serviceKey=TEST-KEY", 403, "m", {}, io.BytesIO(b'{"errMsg": "SERVICE_KEY_IS_NOT_REGISTERED_ERROR", "k": "TEST-KEY"}'))
+        with mock.patch.object(live.urllib.request, "urlopen", deny), self.assertRaises(st.Fatal) as c: live.page(D, "110001", 1)
+        self.assertEqual(str(c.exception), "HTTP 403 SERVICE_KEY_IS_NOT_REGISTERED_ERROR")
+        with mock.patch.dict("os.environ", {"DATAGO_KEY": " TEST-KEY\n"}): self.assertEqual(st.key(), "TEST-KEY")
 
 if __name__ == "__main__": unittest.main()
