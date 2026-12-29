@@ -4,6 +4,7 @@
   python scripts/cloud.py publish            지금 있는 화면 자료만 다시 공개
   python scripts/cloud.py seed               처음 한 번: 이 컴퓨터의 저장소를 비공개 저장소로 올린다
   python scripts/cloud.py add 저장소폴더      그 폴더에는 있고 비공개 저장소에는 없는 날짜만 더한다(이미 있는 날은 건드리지 않는다). 빈 폴더(NONGSAN_STORAGE)에서 돈다
+  python scripts/cloud.py history 폴더        build_history.py가 만든 지난 자료를 공개한다. 빈 폴더에서 돈다
   python scripts/cloud.py restore 빈폴더      비공개 저장소를 통째로 내려받아 체크섬을 확인한다(복구, 컴퓨터 사본)
   python scripts/cloud.py releases           공개한 판 목록      rollback [판]   앞선 판으로 되돌린다
   python scripts/cloud.py health             공개된 자료가 오래됐는지 바깥에서 확인한다(키 필요 없음)
@@ -103,6 +104,8 @@ def release():
         day = {i: (bp.OUT / "d" / i / f"{d}.json").read_bytes() for i, v in ix["items"].items() if d in v["days"]}
         v = ix["days"][d]["v"] = st.sha("".join(i + st.sha(x) for i, x in sorted(day.items())).encode())[:10]; files.update({f"d/{i}/{d}.{v}.json": x for i, x in day.items()})
     sale = {p.stem: p.read_bytes() for p in sorted(SALE.glob("*.json"))}; ix["sale"] = st.sha("".join(i + st.sha(x) for i, x in sale.items()).encode())[:10]; files.update({f"s/{ix['sale']}/{i}.json": x for i, x in sale.items()})
+    import build_history as bh; bh.stamp(bp.OUT, ix); files.update({f"h/{i}/{y}.{x}.json": (bp.OUT / "h" / i / f"{y}.json").read_bytes() for i, v in ix["items"].items() for y, x in v.get("h", {}).items()})          # 긴 흐름. 해마다 한 파일이라 지난해 것은 다시 올리지 않는다
+    if old := st.read_json(bp.OUT / "old.json"): ix["old"] = old["v"]          # 지난 날짜 상세(o/<판>/). cloud.py history가 올린다
     body = {"index.json": js(ix), "home.json": js(home), "codes.json": js(codes)}; rid = ix["built"].replace("-", "").replace(":", "") + "-" + st.sha(b"".join(body.values()))[:8]
     return rid, {**files, **{f"releases/{rid}/{k}": x for k, x in body.items()}}, {"release": rid, "built": ix["built"], "day": home["day"]}
 
@@ -121,9 +124,9 @@ def publish(b):
     rid, files, cur = release(); before = read(b, "current.json") or {}
     if before.get("release") == rid: return {**cur, "올린 파일": 0, "바뀜": False}
     if before.get("day", "") > cur["day"]: raise ValueError(f"공개된 기준일 {before['day']}보다 오래된 자료 {cur['day']}라 공개하지 않음")
-    have = {k: n for p in ("d/", "s/", "releases/") for k, n in b.list(p).items()}; todo = [k for k, x in files.items() if have.get(k) != len(x)]
+    have = {k: n for p in ("d/", "s/", "h/", "releases/") for k, n in b.list(p).items()}; todo = [k for k, x in files.items() if have.get(k) != len(x)]
     r2.many(lambda k: b.put(k, files[k], "application/json; charset=utf-8", FOREVER), todo)
-    have = {k: n for p in ("d/", "s/", "releases/") for k, n in b.list(p).items()}; miss = [k for k, x in files.items() if have.get(k) != len(x)]
+    have = {k: n for p in ("d/", "s/", "h/", "releases/") for k, n in b.list(p).items()}; miss = [k for k, x in files.items() if have.get(k) != len(x)]
     if miss: raise r2.StoreError(f"올라가지 않은 화면 자료 {len(miss)}개 {miss[:2]}")
     if base and (why := outside(cur, base)): raise ValueError(f"새 판을 공개하지 않음: {why}")      # 가리키기 전에 확인하므로 이용자는 앞선 판을 계속 본다
     point(b, {**cur, "at": st.now().isoformat(timespec="seconds"), "prev": before.get("release")}); prune(b, have, cur["release"])
@@ -140,8 +143,8 @@ def prune(b, have, now):
     for r in keep:
         ix = read(b, f"releases/{r}/index.json")
         if not ix: return                                        # 하나라도 못 읽으면 아무것도 지우지 않는다
-        used |= {f"d/{i}/{d}.{ix['days'][d]['v']}.json" for i, v in ix["items"].items() for d in v["days"]} | {f"s/{ix['sale']}/"}
-    dead = [k for k in have if (k.startswith("releases/") and k.split("/")[1] not in keep) or (k.startswith("d/") and k not in used) or (k.startswith("s/") and k[:k.index("/", 2) + 1] not in used)]
+        used |= {f"d/{i}/{d}.{ix['days'][d]['v']}.json" for i, v in ix["items"].items() for d in v["days"]} | {f"s/{ix['sale']}/"} | {f"h/{i}/{y}.{x}.json" for i, v in ix["items"].items() for y, x in v.get("h", {}).items()}
+    dead = [k for k in have if (k.startswith("releases/") and k.split("/")[1] not in keep) or (k.startswith(("d/", "h/")) and k not in used) or (k.startswith("s/") and k[:k.index("/", 2) + 1] not in used)]
     r2.many(b.delete, dead); print("오래된 판 정리", len(dead), "개")
 
 def rollback(b, to=None):
@@ -205,6 +208,22 @@ def add(src):
         return 0
     finally: unlock(b, me)
 
+def history(src):
+    """build_history.py가 만든 지난 자료를 공개한다. 상세를 먼저 올리고, 상태에 긴 흐름을 더한 뒤 새 판을 가리킨다. 이미 공개된 날과 원본은 바꾸지 않는다"""
+    import build_history as bh; src = Path(src)
+    if (st.ROOT / "metadata").exists() or (bp.OUT / "index.json").exists(): print("빈 폴더(NONGSAN_STORAGE, NONGSAN_PUBLIC)에서만 돕니다"); return 2
+    b, p = private(), public(); me = lock(b)
+    if not me: print("다른 실행이 진행 중입니다. 끝난 뒤 다시 해 주세요"); return 1
+    try:
+        if not pull_state(b): print("비공개 저장소가 비어 있습니다"); return 2
+        L = {f.relative_to(src / "o").as_posix(): f for f in (src / "o").rglob("*.json")}; ver = st.sha("".join(k + st.sha(f.read_bytes()) for k, f in sorted(L.items())).encode())[:10]; have = p.list(f"o/{ver}/"); todo = [k for k, f in L.items() if have.get(f"o/{ver}/{k}") != f.stat().st_size]
+        r2.many(lambda k: p.put(f"o/{ver}/{k}", L[k].read_bytes(), "application/json; charset=utf-8", FOREVER), todo); have = p.list(f"o/{ver}/")
+        if miss := [k for k, f in L.items() if have.get(f"o/{ver}/{k}") != f.stat().st_size]: raise r2.StoreError(f"올라가지 않은 지난 자료 {len(miss)}개")
+        for f in (src / "h").glob("*/*.json"): st.write_bytes(bp.OUT / "h" / f.parent.name / f.name, f.read_bytes())
+        ix = st.read_json(bp.OUT / "index.json"); bh.merge(bp.OUT, {d: {i: bh.cells(bp.OUT / "d" / i / f"{d}.json") for i, v in ix["items"].items() if d in v["days"]} for d in ix["days"]})
+        st.write_json(bp.OUT / "old.json", {"v": ver}); push(b); out = publish(p); print(f"지난 자료 {len(L)}개 중 {len(todo)}개 올림", out); return 0
+    finally: unlock(b, me)
+
 def restore(dest):
     dest = Path(dest); b = private()
     if dest.exists() and any(dest.iterdir()): print("비어 있는 폴더를 적어 주세요"); return 1
@@ -217,6 +236,7 @@ def main(a):
     if c == "run": return run(a[1:])
     if c == "seed": return seed()
     if c == "add" and len(a) == 2: return add(a[1])
+    if c == "history" and len(a) == 2: return history(a[1])
     if c == "restore" and len(a) == 2: return restore(a[1])
     if c == "publish": print(publish(public())); return 0
     if c == "releases": print("\n".join(releases(public())), "\n지금:", read(public(), "current.json")); return 0

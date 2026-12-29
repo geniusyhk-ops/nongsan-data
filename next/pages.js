@@ -119,7 +119,7 @@ document.addEventListener("change", async (e) => {
   if (t.dataset.col) { const h = T[t.dataset.col].hide; t.checked ? h.delete(v) : h.add(v); return drawTable(t.dataset.col); }
   if (t.dataset.net) return t.type === "radio" || t.tagName === "SELECT" ? netEdit(t) : undefined; if (t.id === "imp") return importFile(t); if (t.dataset.name) { const f = mem.favs[t.dataset.name], v1 = v.trim(); if (v1) f.name = v1; else delete f.name; save(); drawFavPage(); return toast(v1 ? "이름을 저장했습니다" : "이름을 삭제했습니다"); }
   if (t.id === "lk") return go({ kind: v }, "replace"); if (t.id === "mk") return go({ market: v, corp: "" }); if (t.id === "ph") { mem.home = v || null; save(); drawFavPage(); return toast("다음에 사이트를 열 때부터 적용됩니다"); } if (t.id === "pt") { mem.prefs.trade = v; save(); return toast("다음에 품목을 열 때부터 적용됩니다"); }
-  if (k === "period") return ACT.period(v); if ((k === "from" || k === "to") && v) return go({ [k]: v, ...(k === "from" && v > S.to && { to: v }), ...(k === "to" && v < S.from && { from: v }) });
+  if (k === "period") return ACT.period(v); if ((k === "from" || k === "to") && v) { let a = k === "from" ? v : S.from, b = k === "to" ? v : S.to; if (a > b) k === "from" ? (b = a) : (a = b); const c = cap(a, b); if (c !== a) { toast("한 번에 92일까지 볼 수 있습니다"); k === "from" ? (b = shift(a, 91)) : (a = c); } return go({ from: a, to: b }); }
   if (k === "mkadd" && v) { chart.mk.push(v); return drawTrend(); } if (k === "size") { T[id].size = +v; T[id].page = 1; return drawTable(id); }
   if (k === "cond" && v !== "*") return setCond(id, v ? [v] : []); if (k === "tradesel" && v !== "other") return ACT.trade(v); if (k === "day" && v) return ACT.day(v);
 });

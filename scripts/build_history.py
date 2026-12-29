@@ -1,0 +1,58 @@
+"""긴 기간 자료. 화면이 1년 넘는 흐름과 지난 날짜를 볼 때만 받는 파일을 만든다. API를 부르지 않는다.
+
+  python scripts/build_history.py 폴더      이 컴퓨터의 원천으로 build_public.SINCE 앞의 모든 날을 만든다. 멈추면 같은 명령을 다시. 올리는 것은 cloud.py history 폴더
+
+- h/<품목>/<해>.json   {날짜: {시장: {품종: [kg, 금액]}}}  경매의 유효 거래 중 kg으로 바꿀 수 있는 것(build_home.cells와 같은 기준). 새 날은 build_public이 날마다 더한다
+- o/<품목>/<날짜>.json  지난 날의 상세. d/와 같은 형식이며 한 번 만들면 바뀌지 않는다
+- o/days.json           지난 날의 상태와 품목별 거래일"""
+import collections, json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import origin_store as st
+
+def cells(path):
+    import build_home
+    out = {}
+    for k, (kg, a, n) in build_home.cells(path, ("market", "variety")).items():
+        if kg > 0: out.setdefault(k[0], {})[k[2]] = [round(kg, 1), round(a)]
+    return out
+
+def merge(root, days):
+    """days = {날짜: {품목: cells}}. 그날 값은 통째로 바꾼다. 정정으로 사라진 품목의 옛 값도 지운다"""
+    for year in {d[:4] for d in days}:
+        new = {d: v for d, v in days.items() if d[:4] == year}
+        for i in {p.parent.name for p in (root / "h").glob(f"*/{year}.json")} | {i for v in new.values() for i in v}:
+            p = root / "h" / i / f"{year}.json"; was = st.read_json(p) or {}; now = {d: v for d, v in was.items() if d not in new} | {d: v[i] for d, v in new.items() if v.get(i)}
+            if now != was: st.write_bytes(p, json.dumps(dict(sorted(now.items())), ensure_ascii=False, separators=(",", ":")).encode())
+
+def stamp(root, ix):
+    """품목마다 해별 파일의 지문을 index에 적는다"""
+    for v in ix["items"].values(): v.pop("h", None)
+    for p in sorted((root / "h").glob("*/*.json")):
+        if p.parent.name in ix["items"]: ix["items"][p.parent.name].setdefault("h", {})[p.stem] = st.sha(p.read_bytes())[:10]
+    return ix
+
+def main(folder):
+    import build_public as bp
+    root = Path(folder); names = {"-".join(k.split("|")[:2]): n for k, n in bp.no.master("goods").items()}; skip = []
+    def name(i, r):
+        """[분류, 이름]. build_public과 같은 순서: 코드표, 없으면 원자료에 적힌 이름"""
+        n, raw = names.get(i), next((x["item_name"].strip() for x in r if (x.get("item_name") or "").strip()), ""); return list(n[:2]) if n and n[1] else ["", raw] if raw and raw != i else None
+    for d in [p.stem for p in sorted((st.ROOT / "metadata" / "origin").glob("*.json")) if p.stem < bp.SINCE]:
+        done = root / "day" / f"{d}.json"; m = st.manifest("origin", d)["markets"]
+        if any(m.get(c, {}).get("state") not in ("ok", "empty", "closed") for c in st.MARKETS): skip.append(d); continue
+        sig = st.sha((bp.cl.signature(d) + bp.no.SORT_KEY).encode())[:16]
+        if (st.read_json(done) or {}).get("sig") == sig: continue
+        packed, rows = bp.day_files(d); called = {i: n for i in packed if (n := name(i, rows[i]))}; packed = {i: packed[i] for i in called}          # 이름을 모르는 품목은 내보내지 않는다
+        for i, p in packed.items(): st.write_bytes(root / "o" / i / f"{d}.json", bp.dump(p))
+        merge(root, {d: {i: cells(root / "o" / i / f"{d}.json") for i in packed}}); meta = bp.day_meta(d, m); meta.pop("sig")
+        st.write_json(done, {"sig": sig, "meta": meta, "items": called}); print(d, len(packed), "품목", flush=True)
+    days, items = {}, collections.defaultdict(lambda: {"days": []})
+    for p in sorted((root / "day").glob("*.json")):
+        o = st.read_json(p); days[p.stem] = o["meta"]
+        for i, v in o["items"].items(): t = items[i]; t["cat"], t["name"] = v; t["days"].append(p.stem)
+    st.write_bytes(root / "o" / "days.json", bp.dump({"days": days, "items": items}))
+    print(f"지난 자료 {len(days)}일({min(days, default='')}~{max(days, default='')}), {len(items)}품목, 다 받지 않아 뺀 날 {skip}"); return 1 if skip else 0
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8"); sys.exit(main(sys.argv[1]) if len(sys.argv) == 2 else print(__doc__) or 2)

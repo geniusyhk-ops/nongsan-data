@@ -10,7 +10,9 @@ const Source = (() => {
     file: async (name, fresh) => (FROM ? json(`${FROM}releases/${(await current(fresh)).release}/${name}`) : json(`${local}data/${name}`, fresh ? { cache: fresh } : undefined)),
     built: async () => (FROM ? (await json(FROM + "current.json", { cache: "no-cache" })).built : (await json(`${local}data/home.json`, { cache: "no-cache" })).built),
     live: async () => (FROM ? json(FROM + "live/now.json", { cache: "no-cache", signal: AbortSignal.timeout(6000) }) : null),          // 당일 경매(잠정). 늦으면 확정 자료로 먼저 그린다. 개발 화면에는 없다
-    day: (ix, item, d) => (ix.days[d].live ? `${FROM}live/d/${item}.json?v=${ix.days[d].live.at}` : FROM ? `${FROM}d/${item}/${d}.${ix.days[d].v}.json` : `${local}data/d/${item}/${d}.json?v=${ix.days[d].sig}`),
+    old: async (ix) => (FROM && ix.old ? json(`${FROM}o/${ix.old}/days.json`) : null),          // 지난 날의 상태와 거래일. 품목 화면을 다 그린 뒤 받는다
+    long: (ix, item) => Object.entries(ix.items[item].h || {}).map(([y, v]) => (FROM ? `${FROM}h/${item}/${y}.${v}.json` : `${local}data/h/${item}/${y}.json?v=${v}`)),
+    day: (ix, item, d) => (ix.days[d].old ? `${FROM}o/${ix.old}/${item}/${d}.json` : ix.days[d].live ? `${FROM}live/d/${item}.json?v=${ix.days[d].live.at}` : FROM ? `${FROM}d/${item}/${d}.${ix.days[d].v}.json` : `${local}data/d/${item}/${d}.json?v=${ix.days[d].sig}`),
     sale: (ix, item) => (FROM ? `${FROM}s/${ix.sale}/${item}.json` : `${local}../data/items/${item}.json`),
   };
 })();

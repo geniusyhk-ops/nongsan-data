@@ -107,8 +107,8 @@ async function build(o) {
   emit(""); for (const u of views.filter((x) => !x.startsWith("item/"))) emit(u, u.startsWith("market/") ? marketExtra(u.split("/")[1], sums[u.split("/")[1]], home, ix).html(link) : "");
   const byItem = new Map(); for (const u of views) if (u.startsWith("item/")) { const i = u.split("/")[1]; byItem.set(i, [...(byItem.get(i) || []), u]); }
   await pool(byItem, 4, async ([i, urls]) => {
-    const D = daysOf(i), m = raw.get(i); await pool(D.filter((d) => !m.has(d)), 12, async (d) => m.set(d, await get(file(i, d)))); const sale = ix.sale ? await get(`s/${ix.sale}/${i}.json`, true) : null;
-    app.clear(); for (const d of D) app.table(i + "/" + d, table(i, d)); app.long(i, sale?.days || {}); for (const u of urls) emit(u); raw.delete(i); app.clear();          // 여기서부터는 기다리는 곳이 없어 다른 품목과 섞이지 않는다
+    const D = daysOf(i), m = raw.get(i); await pool(D.filter((d) => !m.has(d)), 12, async (d) => m.set(d, await get(file(i, d)))); const long = Object.assign({}, ...(await Promise.all(Object.entries(ix.items[i].h || {}).map(([y, v]) => get(`h/${i}/${y}.${v}.json`)))));
+    app.clear(); for (const d of D) app.table(i + "/" + d, table(i, d)); app.long(i, long); for (const u of urls) emit(u); raw.delete(i); app.clear();          // 여기서부터는 기다리는 곳이 없어 다른 품목과 섞이지 않는다
   });
   for (const d of docs) { let h = base.replace('<div id="page"></div>', () => `<section class="doc"><p class="crumb"><a href="./">홈</a> › ${d.title}</p><h1>${d.title}</h1>${d.body}</section>`).replace(/<form id="find"[\s\S]*?<\/form>/, "<span></span>").replace(/<script src=[\s\S]*?<\/script>/g, "").replace(/<noscript>[\s\S]*?<\/noscript>/, "").replace(/<div id="item" hidden>[\s\S]*?\n {2}<\/div>\n/, "").replace(/<link rel="preload"[^>]*current\.json[^>]*>/, "").replace(/<link rel="preconnect"[^>]*>/, ""); h = links(fill(h, { menu: menu(app) })); write(d.url, head(h, { title: `${d.title} | ${NAME}`, desc: d.desc, url: d.url, robots: d.robots, site: o.site, crumbs: [["홈", ""], [d.title, d.url]] })); }
   fs.writeFileSync(path.join(out, "next/paths.js"), paths);

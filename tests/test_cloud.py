@@ -49,6 +49,19 @@ class Cloud(unittest.TestCase):
 
     def test_new_day_reaches_the_public_site_from_an_empty_disk(self):
         self.later(); self.put("2023-05-09", 50000); self.assertEqual(self.go(), 0); self.assertEqual((self.cur()["day"], self.cur()["prev"]), ("2023-05-09", self.first["release"])); self.assertEqual(self.home()["items"]["08-04"]["price"], 25000); self.assertEqual(cloud.health(self.f.url + "/public/"), ""); self.lock_free()
+    def test_history_is_published_and_the_next_days_join_it(self):
+        import build_history as bh; H = lambda: self.obj(f"public/releases/{self.cur()['release']}/index.json"); L = lambda ix: self.obj(f"public/h/08-04/2023.{ix['items']['08-04']['h']['2023']}.json")
+        self.assertEqual(sorted(L(H())), [f"2023-05-{d:02d}" for d in range(1, 9)]); self.assertNotIn("old", H())
+        self.fresh(); old = ["2022-05-08", "2022-05-09", "2022-05-10"]; [self.put(d, 30000 + 1000 * i) for i, d in enumerate(old)]; self.day(["--from", old[0], "--to", old[1]]); self.day(["--date", old[2], "--market", MK]); src = Path(self.t.name) / "지난"
+        self.assertEqual(self.quiet(bh.main, src), 1, "다 받지 않은 날은 빼고 알린다"); self.assertIn(old[2], self.said); o = st.read_json(src / "o" / "days.json"); self.assertEqual((sorted(o["days"]), o["items"]["08-04"]["days"]), (old[:2], old[:2]))
+        n = self.f.data[f"private/state/current.json"]; self.fresh(); self.assertEqual(self.quiet(cloud.history, src), 0, self.said); ix = H(); self.lock_free(); self.assertNotEqual(self.f.data["private/state/current.json"], n)
+        x = self.obj(f"public/o/{ix['old']}/08-04/{old[1]}.json"); self.assertEqual((x["p"], sum(x["n"])), ([31000, 31000], 60)); self.assertNotIn(old[1], ix["days"], "날마다 받는 목록은 커지지 않는다"); self.assertEqual(self.obj(f"public/h/08-04/2022.{ix['items']['08-04']['h']['2022']}.json")[old[1]], {MK: {"13": [1200.0, 18600000]}}); self.assertEqual(len(L(ix)), 8)
+        self.later(); self.put("2023-05-09", 50000); self.assertEqual(self.go(), 0); now = H(); self.assertEqual((now["old"], now["items"]["08-04"]["h"]["2022"]), (ix["old"], ix["items"]["08-04"]["h"]["2022"])); self.assertEqual(max(L(now)), "2023-05-09"); self.assertEqual(len(L(now)), 9)
+        for f in [k for k in self.f.data if k.startswith(("public/h/", "public/o/"))]: self.assertFalse([w for w in bp.FORBIDDEN if f'"{w}"' in self.f.data[f].decode()], f)
+    def test_history_upload_failure_changes_nothing(self):
+        import build_history as bh; self.fresh(); self.put("2022-05-08", 30000); self.day(["--date", "2022-05-08"]); src = Path(self.t.name) / "지난"; self.quiet(bh.main, src); self.f.fail = lambda m, k: 503 if m == "PUT" and k.startswith("public/o/") else None; self.fresh()
+        with self.assertRaises(r2.StoreError): self.quiet(cloud.history, src)
+        self.assertEqual(self.cur(), self.first); self.lock_free()
     def test_second_run_the_same_day_calls_nothing_and_publishes_nothing(self):
         n = len([k for k in self.f.data if k.startswith("public/")]); self.later(3)
         with mock.patch.object(co.run, "__defaults__", (mock.Mock(side_effect=AssertionError("부르면 안 됨")), None)): self.assertEqual(self.go(), 0)
@@ -117,7 +130,7 @@ class Cloud(unittest.TestCase):
     def test_health_notices_a_stopped_service(self):
         u = self.f.url + "/public/"; self.assertEqual(cloud.health(u), ""); self.later(31); self.assertIn("갱신이 없음", cloud.health(u)); self.assertIn("읽지 못함", cloud.health("http://127.0.0.1:9/"))
     def test_nothing_private_in_the_public_bucket(self):
-        text = b"".join(v for k, v in self.f.data.items() if k.startswith("public/")).decode(); [self.assertNotIn(f'"{k}"', text) for k in bp.FORBIDDEN]; self.assertFalse([k for k in self.f.data if k.startswith("public/") and not k.split("/")[1] in ("d", "s", "releases", "current.json")])
+        text = b"".join(v for k, v in self.f.data.items() if k.startswith("public/")).decode(); [self.assertNotIn(f'"{k}"', text) for k in bp.FORBIDDEN]; self.assertFalse([k for k in self.f.data if k.startswith("public/") and not k.split("/")[1] in ("d", "s", "h", "releases", "current.json")])
         with self.assertRaises(Exception): __import__("urllib.request").request.urlopen(self.f.url + "/private/state/current.json")
 
 class Site(unittest.TestCase):

@@ -65,6 +65,14 @@ def summary(rows):
     v = ql.valid(rows); w = [x for x in v if x["weight_kg"]]; a = sum((x["amount"] for x in v), Decimal(0)); kg = sum((x["weight_kg"] for x in w), Decimal(0))
     return [round(float(a)), len(v), round(float(kg), 1), round(float(sum((x["amount"] for x in w), Decimal(0)) / kg), 2) if kg else None]
 
+def day_meta(d, m):
+    """그날 자료의 상태"""
+    sig = st.sha((cl.signature(d) + no.SORT_KEY).encode())[:16]; t = ag.trust(d)
+    return {"sig": sig, "state": st.day_state(st.manifest("origin", d)), "trust": t["national"], "trust_text": t["text"], "baseline": t["baseline"], "baseline_days": t["baseline_days"], "absent": t["absent"],
+            "markets": {c: v for c, v in t["markets"].items() if v["state"] not in ("OK", "PENDING")}, "closed": [c for c in st.MARKETS if m[c].get("state") in ("empty", "closed")],
+            "missing": [c for c in st.MARKETS if m[c].get("state") not in ("ok", "empty", "closed")], "collected": max(v["checked_at"] for v in m.values())[:16], "changed": max((v.get("changed_at") or v.get("last_at") or v["checked_at"]) for v in m.values())[:16],
+            "settled": all(st.settled(d, v["checked_at"]) for v in m.values())}
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     days = [p.stem for p in sorted((st.ROOT / "metadata" / "origin").glob("*.json"))]; since = max(SINCE, cl.back(days[-1], KEEP_DAYS)) if days else SINCE; days = [d for d in days if d >= since or d in ALSO]
@@ -75,11 +83,7 @@ def main(argv=None):
     for d in days:
         m = st.manifest("origin", d)["markets"]
         if len(m) < len(st.MARKETS): print(d, "아직 다 받지 않은 날이라 내보내지 않음"); waiting.append(d); continue
-        sig = st.sha((cl.signature(d) + no.SORT_KEY).encode())[:16]; t = ag.trust(d)
-        meta[d] = {"sig": sig, "state": st.day_state(st.manifest("origin", d)), "trust": t["national"], "trust_text": t["text"], "baseline": t["baseline"], "baseline_days": t["baseline_days"], "absent": t["absent"],
-                   "markets": {c: v for c, v in t["markets"].items() if v["state"] not in ("OK", "PENDING")}, "closed": [c for c in st.MARKETS if m[c].get("state") in ("empty", "closed")],
-                   "missing": [c for c in st.MARKETS if m[c].get("state") not in ("ok", "empty", "closed")], "collected": max(v["checked_at"] for v in m.values())[:16], "changed": max((v.get("changed_at") or v.get("last_at") or v["checked_at"]) for v in m.values())[:16],
-                   "settled": all(st.settled(d, v["checked_at"]) for v in m.values())}
+        meta[d] = day_meta(d, m); sig = meta[d]["sig"]
         same = prev.get(d, {}).get("sig") == sig
         if same: found = {i: v for i, v in ((i, old["items"][i]) for i in old["items"]) if d in v["days"]}
         if same and prev[d].get("moved"): meta[d]["moved"] = prev[d]["moved"]
@@ -96,13 +100,15 @@ def main(argv=None):
             t = items.setdefault(i, {"days": {}, "vars": {}}); t["days"][d] = summary(r); t["raw"] = next((x["item_name"].strip() for x in r if (x.get("item_name") or "").strip()), t.get("raw", ""))
             for x in r: t["vars"][x["s"]] = x["variety_name"]
             if any(x["trade_type"] == "경매" for x in ql.valid(r)): t["auc"] = 1       # 화면의 기본 거래 방식을 정할 때 쓴다
+    import build_history as bh          # 1년 넘는 흐름: 새로 만든 날만 더한다
+    if built: bh.merge(OUT, {d: {i: bh.cells(OUT / "d" / i / f"{d}.json") for i, v in items.items() if d in v["days"]} for d in built})
     for i, v in list(items.items()):                # 이름을 코드표에서도 원자료에서도 찾지 못한 품목은 무엇인지 알 수 없어 내보내지 않는다
         n, raw = catalog.get(i), v.pop("raw", "") or old.get("items", {}).get(i, {}).get("name", ""); v["name"], v["cat"] = (n[1], n[0]) if n and n[1] else (raw if raw != i else "", "")
         if not v["name"]: print("이름 없는 품목이라 내보내지 않음", i, sorted(v["days"])); del items[i]
     for p in (OUT / "d").glob("*/*.json"):
         if p.stem not in meta or p.parent.name not in items or p.stem not in items[p.parent.name]["days"]: p.unlink()      # 다시 만들 수 있는 파생 자료만 지운다
     at = st.now().isoformat(timespec="minutes")[:16] if built or not old else old["built"]
-    st.write_bytes(OUT / "index.json", dump({"format": FORMAT, "built": at, "source": "한국농수산식품유통공사 전국 공영도매시장 경매원천정보(katOrigin)", "settle_days": st.SETTLE_DAYS, "market_names": st.MARKETS, "waiting": waiting, "days": meta, "items": items}))
+    st.write_bytes(OUT / "index.json", dump(bh.stamp(OUT, {"format": FORMAT, "built": at, "source": "한국농수산식품유통공사 전국 공영도매시장 경매원천정보(katOrigin)", "settle_days": st.SETTLE_DAYS, "market_names": st.MARKETS, "waiting": waiting, "days": meta, "items": items})))
     if len(meta): import build_home; build_home.build(OUT)            # 첫 화면 순위와 검색용 법인 목록
     size = sum(p.stat().st_size for p in OUT.rglob("*.json"))
     print(f"화면 자료: {len(meta)}일, {len(items)}품목, 새로 만든 날 {built}, {size / 1e6:.1f}MB"); return 0
