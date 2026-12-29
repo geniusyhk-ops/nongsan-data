@@ -3,7 +3,7 @@ const fromURL = (q) => {
   const p = new URLSearchParams(q.split("#")[0]), v = p.get("view"), k = p.get("sort"), kind = p.get("kind") in KINDS ? p.get("kind") : "farm", cat = Object.values(home.items).some((x) => x.cat === p.get("cat")) ? p.get("cat") : ""; if (p.get("item")) return itemURL(p);
   if (v === "rank" || (v === "list" && k in RANKS && k !== "amount")) return { view: "rank", sort: k in RANKS ? k : "up", kind, cat };          // 7단계까지의 ?view=list&sort=up 주소도 같은 순위로 연다
   if (v === "list") { const s = COL[k]?.[3] ? k : k === "name" ? "item" : "amount"; return { view: "list", sort: s, dir: { up: 1, down: -1 }[p.get("dir")] || (COL[s][1] ? -1 : 1), kind, cat }; }
-  if (v === "market" && ix.market_names[p.get("market")]) return { view: "market", market: p.get("market"), corp: home.corps[p.get("corp")] ? p.get("corp") : "" }; if (v === "compare") return { view: "compare", items: [...new Set((p.get("items") || "").split(","))].filter((i) => ix.items[i] && home.items[i]).slice(0, 4), span: [30, 90, 180].includes(+p.get("span")) ? +p.get("span") : 90 };
+  if (v === "market" && ix.market_names[p.get("market")]) return { view: "market", market: p.get("market"), corp: home.corps[p.get("corp")] ? p.get("corp") : "" }; if (v === "compare") return { view: "compare", items: [...new Set((p.get("items") || "").split(","))].filter((i) => ix.items[i] && home.items[i]).slice(0, 4), span: [30, 90, 180, 365].includes(+p.get("span")) ? +p.get("span") : 90 };
   return { view: ["fav", "markets", "stats"].includes(v) ? v : "home" };
 };
 function pageURL(s) {
@@ -165,6 +165,7 @@ let mixed = false; const grab = Source.file, soon = getLive();          // live.
 // 두 파일을 만든 때가 다르면(브라우저에 남은 옛 파일이거나 배포 도중) 한 번만 서버에서 다시 받는다
 const pairOK = ([a, b]) => a.built === b.built && b.sum && b.markets, both = (how) => Promise.all([grab("index.json", how), grab("home.json", how)]);
 both().then(async (r) => { if (pairOK(r)) return r; const x = await both("reload"); mixed = !pairOK(x); return x; }).then(async (r) => {
+  if (document.readyState === "loading") await new Promise((f) => document.addEventListener("DOMContentLoaded", f, { once: true }));          // 자료가 뒤쪽 화면 코드보다 먼저 오면 그릴 함수가 아직 없다
   fixed = r; [ix, home] = withLive(r, await soon); try { mem = Core.read(localStorage, ...known()); } catch {} mem.favs = mem.favs.map((f) => ({ ...f, id: favId(f.s) }));
   const q = here(), first = !q && mem.favs.find((f) => f.id === mem.home), s = first ? fromURL(favURL(first)) : fromURL(q); if (!s) toast("주소에 해당하는 품목이 없어 전국 시세를 표시합니다"); go(s || { view: "home" }, "replace"); document.body.dataset.ready = 1;
 }).catch((e) => { console.error(e); $("#boot")?.remove(); $("#page").insertAdjacentHTML("afterbegin", '<section class="empty" id="boot"><p>시세 자료를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.</p><button type="button" class="main" onclick="location.reload()">다시 불러오기</button></section>'); });
