@@ -1,0 +1,23 @@
+# Render 무료 웹 서비스: 오늘 경매를 받아 공개한다. 하는 일은 ops/wake_server.py, 깨우는 것은 ops/cloudflare_wake.js
+# sync: false인 값은 Render 화면에서 직접 넣는다. 여기에 적지 않는다
+services:
+  - type: web
+    name: nongsan-live
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: python --version
+    startCommand: python ops/wake_server.py
+    healthCheckPath: /
+    buildFilter:                # 날마다 올라오는 자료 커밋에는 다시 배포하지 않는다
+      paths: ["scripts/**", "ops/wake_server.py", "render.yaml"]
+    envVars:
+      - { key: PYTHON_VERSION, value: 3.14.11 }
+      - { key: PYTHONUTF8, value: "1" }
+      - { key: DATA_URL, value: "https://data.antspring.com/" }
+      - { key: R2_PUBLIC_BUCKET, value: nongsan-public }
+      - { key: DATAGO_KEY, sync: false }
+      - { key: R2_ENDPOINT, sync: false }
+      - { key: R2_ACCESS_KEY_ID, sync: false }
+      - { key: R2_SECRET_ACCESS_KEY, sync: false }
