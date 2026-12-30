@@ -7,7 +7,7 @@ const fs = require("node:fs"), path = require("node:path"), vm = require("node:v
 const Calc = require("../precise/calc.js"), Core = require("../next/core.js");
 // 최근 DAYS거래일 안에 거래된 날이 5일 이상이고 유효 경매 건수가 이만큼인 것. 한 번 낸 쪽은 절반까지 지킨다(날마다 생겼다 없어지지 않게)
 const RULE = { DAYS: 10, MINDAYS: 5, item: 100, variety: 200, pair: 300, market: 500, share: 0.9, list: 3 };
-const SORTS = ["up", "down", "swing", "volup", "voldn", "amount"], NAME = "농산물 시세", esc = (x) => String(x).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), shift = (d, n) => new Date(Date.parse(d) + 864e5 * n).toISOString().slice(0, 10);
+const SORTS = ["up", "down", "swing", "volup", "voldn", "amount"], NAME = "시세밭", esc = (x) => String(x).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), shift = (d, n) => new Date(Date.parse(d) + 864e5 * n).toISOString().slice(0, 10);
 
 async function pool(list, n, f) { const q = [...list]; await Promise.all(Array.from({ length: n }, async () => { while (q.length) await f(q.shift()); })); }
 function reader(base, cache) {

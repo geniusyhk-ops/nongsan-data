@@ -132,7 +132,7 @@ function render(partial = false) {
 }
 // 대표 주소는 쪽이 있는 주소만 가리킨다. 쪽이 없는 조건은 검색에 내지 않는다. 제목에는 날짜를 넣지 않는다(날마다 바뀌는 제목을 검색엔진이 낮게 본다)
 function meta(title, text, url, hide) {
-  const u = nice(url || "./"), own = !PAGES.size || !u.startsWith("?"); document.title = `${title} | 농산물 시세`; $("meta[name=description]").content = text;
+  const u = nice(url || "./"), own = !PAGES.size || !u.startsWith("?"); document.title = `${title} | 시세밭`; $("meta[name=description]").content = text;
   $("link[rel=canonical]").href = Source.site ? Source.site + (u === "./" ? "" : u) : new URL(u, document.baseURI).href; $("meta[name=robots]").content = hide || !own ? "noindex,follow" : "index,follow";
 }
 const favId = (s) => JSON.stringify([s.item, Object.keys(Calc.DIMS).filter((k) => s.cond[k]).map((k) => [k, [...s.cond[k]].sort()]), ...(Core.span(s).period ? [Object.values(Core.span(s))] : [])]), favOf = (s) => ({ item: s.item, cond: Object.fromEntries(["variety", "trade"].filter((k) => s.cond[k]).map((k) => [k, s.cond[k]])), unit: "auto" }), isFav = (s = favOf(S)) => mem.favs.some((x) => x.id === favId(s)), badge = (n) => { const w = n[0], k = n.filter((x) => x.level).length; return btn(`${w.title}${k > 1 ? ` 외 ${k - 1}` : ""}`, "why", "", "st l" + w.level, 'title="자료 상태 설명 보기"'); };
