@@ -32,13 +32,15 @@ const Calc = (() => {
     return { day, N, col, kg, a, p: Float64Array.from(raw.p, (x) => x || 0), q: Float64Array.from(raw.q), n: Uint32Array.from(raw.n), k: Uint8Array.from(raw.k), bad: raw.bad, rows: raw.rows };
   }
 
+  // 하루치 자료에서 고른 줄, 묶음, 통계는 한 번만 계산해 둔다. 화면 하나를 그리는 동안 같은 것을 여러 번 묻는다. 돌려준 배열과 값은 함께 쓰므로 고치지 않는다
+  const KEEP = 12, picks = new WeakMap(), parts = new WeakMap(), sums = new WeakMap(), slot = (m, k) => m.get(k) || m.set(k, new Map()).get(k);
+
   // 정확히 같은 코드만 고른다. skip은 그 조건만 빼고 볼 때(선택지 개수) 쓴다
   function filter(t, cond, skip) {
-    const tests = [];
-    for (const [k, vals] of Object.entries(cond)) if (k !== skip && vals?.length) { const c = t.col[k], ok = c.v.map((v) => vals.includes(v)); tests.push([c.ix, ok]); }
-    const out = [];
+    const on = Object.entries(cond).filter(([k, vals]) => k !== skip && vals?.length), key = JSON.stringify(on), kept = slot(picks, t); if (kept.has(key)) return kept.get(key);
+    const tests = on.map(([k, vals]) => { const c = t.col[k]; return [c.ix, c.v.map((v) => vals.includes(v))]; }), out = [];
     row: for (let i = 0; i < t.N; i++) { for (const [ix, ok] of tests) if (!ok[ix[i]]) continue row; out.push(i); }
-    return out;
+    if (kept.size >= KEEP) kept.delete(kept.keys().next().value); kept.set(key, out); return out;
   }
   const pick = (tables, cond, skip) => tables.map((t) => [t, filter(t, cond, skip)]).filter(([, r]) => r.length);
   const merge = (sels) => { const m = new Map(); for (const s of sels) for (const [t, r] of s) m.set(t, m.has(t) ? m.get(t).concat(r) : r); return [...m]; };
@@ -69,24 +71,32 @@ const Calc = (() => {
   }
 
   function stats(sel, light) {
+    if (sel.length !== 1) return measure(sel, light); const kept = slot(sums, sel[0][1]), key = !!light; if (!kept.has(key)) kept.set(key, measure(sel, light)); return kept.get(key);
+  }
+  // stats의 trades·kg·perKg만. 작은 묶음 수천 개를 견줄 때 쓴다. 더하는 순서까지 같아 값이 똑같다
+  function total(sel) {
+    let trades = 0, kg = 0, amount = 0; for (const [t, rows] of sel) for (const i of rows) if (t.k[i] === VALID) { trades += t.n[i]; const w = t.kg[t.col.wt.ix[i]]; if (w !== null) { kg += w * t.q[i]; amount += t.a[i]; } }
+    return { trades, kg, perKg: kg > 0 ? amount / kg : null };
+  }
+  function measure(sel, light) {
     const side = () => ({ trades: 0, amount: 0, qty: 0, kg: 0, kgAmount: 0 }), net = side(), valid = side(), un = side(), pre = side();
     const seen = {}, packs = new Set(), prices = [], kgs = [], state = [0, 0, 0, 0, 0], days = new Set(); let noKg = 0, noKgAny = false, bad = 0, badValid = 0, top = 0;
     for (const k of [...Object.keys(SPEC), ...Object.keys(SCOPE)]) seen[k] = new Set();
     const add = (s, n, a, q, w) => { s.trades += n; s.amount += a; s.qty += q; if (w !== null) { s.kg += w * q; s.kgAmount += a; } };
     for (const [t, rows] of sel) {
-      const wt = t.col.wt, one = {}; for (const k in seen) one[k] = new Uint8Array(t.col[k].v.length); const usedWt = new Uint8Array(wt.v.length);
+      const wt = t.col.wt, one = Object.keys(seen).map((d) => [t.col[d], new Uint8Array(t.col[d].v.length), seen[d]]); const usedWt = new Uint8Array(wt.v.length);
       days.add(t.day);
       for (const i of rows) {
         const w = t.kg[wt.ix[i]], k = t.k[i], n = t.n[i], q = t.q[i], a = t.a[i];
         state[k] += n; add(net, n, a, q, w); if (w === null) noKgAny = true; if (t.bad[i]) { bad += t.bad[i]; if (k === VALID) badValid += t.bad[i]; }
         if (k === UNRESOLVED) add(un, n, a, q, w); else if (k === PRESUMED) add(pre, n, a, q, w);
         if (k !== VALID) continue;
-        add(valid, n, a, q, w); usedWt[wt.ix[i]] = 1; for (const d in one) one[d][t.col[d].ix[i]] = 1;
+        add(valid, n, a, q, w); usedWt[wt.ix[i]] = 1; for (let j = 0; j < one.length; j++) one[j][1][one[j][0].ix[i]] = 1;
         if (q / n > top) top = q / n;
         if (w === null) noKg += n;
-        prices.push([t.p[i], n, q]); if (w) kgs.push([t.p[i] / w, n, q * w]);
+        if (light) continue; prices.push([t.p[i], n, q]); if (w) kgs.push([t.p[i] / w, n, q * w]);
       }
-      usedWt.forEach((x, j) => x && packs.add(wt.v[j])); for (const d in one) one[d].forEach((x, j) => x && seen[d].add(t.col[d].v[j]));
+      usedWt.forEach((x, j) => x && packs.add(wt.v[j])); for (const [c, hit, s] of one) for (let j = 0; j < hit.length; j++) if (hit[j]) s.add(c.v[j]);
     }
     const avg = (s, perKg) => (perKg ? (s.kg > 0 ? s.kgAmount / s.kg : null) : s.qty > 0 ? s.amount / s.qty : null), single = packs.size === 1;
     const out = { days: [...days].sort(), trades: valid.trades, qty: valid.qty, kg: valid.kg, amount: valid.amount, perKg: avg(valid, true), perPack: single ? avg(valid) : null, packs: [...packs], noKg,
@@ -160,8 +170,8 @@ const Calc = (() => {
   function group(sel, dims) {
     const m = new Map();
     for (const [t, rows] of sel) {
-      const cols = dims.map((d) => t.col[d]), local = new Map();
-      for (const i of rows) { let id = 0; for (const c of cols) id = id * c.v.length + c.ix[i]; let g = local.get(id); if (!g) { local.set(id, (g = [])); g.first = i; } g.push(i); }
+      const cols = dims.map((d) => t.col[d]), kept = slot(parts, rows), name = dims.join(); let local = kept.get(name);
+      if (!local) { kept.set(name, (local = new Map())); for (const i of rows) { let id = 0; for (const c of cols) id = id * c.v.length + c.ix[i]; let g = local.get(id); if (!g) { local.set(id, (g = [])); g.first = i; } g.push(i); } }
       for (const g of local.values()) {
         const key = cols.map((c) => c.v[c.ix[g.first]]), k = JSON.stringify(key); let o = m.get(k);
         if (!o) m.set(k, (o = { key: Object.fromEntries(dims.map((d, j) => [d, key[j]])), name: Object.fromEntries(dims.map((d, j) => [d, cols[j].names[cols[j].ix[g.first]]])), id: k, sel: [] }));
@@ -173,7 +183,7 @@ const Calc = (() => {
 
   // 같은 규격끼리만 견준 평균. 고른 곳 모두에 있는 규격(품종·무게·등급·크기·포장)만 쓰고, 규격별 비중은 모두 똑같이(전체 상자 수) 준다
   function common(groups, more = []) {
-    const dims = ["variety", "wt", "grade", "size", "pack", ...more], per = groups.map((g) => new Map(group(g.sel, dims).map((x) => [x.id, stats(x.sel, true)]).filter(([, s]) => s.trades)));
+    const dims = ["variety", "wt", "grade", "size", "pack", ...more], per = groups.map((g) => new Map(group(g.sel, dims).map((x) => [x.id, total(x.sel)]).filter(([, s]) => s.trades)));
     const keys = [...(per[0]?.keys() || [])].filter((k) => per.every((m) => m.has(k))), weight = keys.map((k) => per.reduce((a, m) => a + m.get(k).kg, 0)), W = weight.reduce((a, b) => a + b, 0);
     return { specs: keys.length, rows: groups.map((g, i) => { const all = [...per[i].values()], kg = all.reduce((a, s) => a + s.kg, 0), used = keys.map((k) => per[i].get(k)); return { id: g.id, perKg: W ? keys.reduce((a, k, j) => a + per[i].get(k).perKg * weight[j], 0) / W : null, trades: used.reduce((a, s) => a + s.trades, 0), covered: kg ? used.reduce((a, s) => a + s.kg, 0) / kg : 0 }; }) };
   }
@@ -181,7 +191,7 @@ const Calc = (() => {
   // 규격 구성이 바뀌어 생긴 등락을 걷어 낸 값: 두 날에 모두 있는 같은 물건끼리만, 두 날의 물량 합을 똑같이 무게로 주고 견준다(scripts/build_home.py compare와 같은 정의)
   // 한쪽이 등급·크기가 없는 당일 자료(live)면 두 날 모두 그 칸을 빼고 견준다(scripts/live.py home과 같다)
   function matched(before, after) {
-    const loose = [...before, ...after].some(([t]) => t.live), dims = ["market", "corp", "variety", "wt", ...(loose ? [] : ["grade", "size"]), "pack", "trade"], side = (sel) => new Map(group(sel, dims).map((x) => [x.id, stats(x.sel, true)]).filter(([, s]) => s.trades && s.kg)), a = side(before), b = side(after); let p = 0, q = 0, ka = 0, kb = 0, ta = 0, tb = 0;
+    const loose = [...before, ...after].some(([t]) => t.live), dims = ["market", "corp", "variety", "wt", ...(loose ? [] : ["grade", "size"]), "pack", "trade"], side = (sel) => new Map(group(sel, dims).map((x) => [x.id, total(x.sel)]).filter(([, s]) => s.trades && s.kg)), a = side(before), b = side(after); let p = 0, q = 0, ka = 0, kb = 0, ta = 0, tb = 0;
     for (const s of a.values()) ta += s.kg; for (const s of b.values()) tb += s.kg;
     for (const [k, y] of b) { const x = a.get(k); if (!x) continue; const w = x.kg + y.kg; p += w * x.perKg; q += w * y.perKg; ka += x.kg; kb += y.kg; }
     return p ? { pct: (q / p - 1) * 100, cover: Math.min(ka / ta, kb / tb) } : null;
