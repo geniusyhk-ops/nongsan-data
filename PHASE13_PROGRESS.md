@@ -104,3 +104,4 @@
 - 가격 지수: 기간 평균 가격을 100으로 두고 그날 물량으로 가중. 품목 구성이 바뀐 영향은 빠진다.
 - 배포: 푸시 → 사이트 배포 → `origin.yml` 한 번. 그 전에는 지도·표만 나오고 흐름 칸은 "다음 자료 갱신 후".
 - 시험: `node --test tests/flow.test.cjs`, `tests/flow_dist.cjs`(dist와 공개 자료), `test_origin`의 `test_flow`.
+- 배포 뒤 사용자 크롬에 새 메뉴가 보이지 않았다. antspring.com은 Cloudflare가 js·css에 `max-age=14400`을 붙인다(pages.dev는 0). `build_site.py`가 파일 주소에 내용 지문 `?v=`를 붙여 해결. **배포 확인은 새 브라우저만이 아니라 들른 적 있는 브라우저로도 한다.**
