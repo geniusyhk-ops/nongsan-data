@@ -477,6 +477,13 @@ class Home(unittest.TestCase):
     def test_exclusion_reasons(self):
         ok = {"trades": 60, "trades_before": 60, "amount": 3e7, "amount_before": 3e7, "both": 2, "cover": .6}; self.assertIsNone(bh.why_not(ok))
         for k, v, word in (("trades_before", 49, "거래가 적음"), ("amount", 1, "금액"), ("both", 1, "법인"), ("cover", .4, "짝지은")): self.assertIn(word, bh.why_not({**ok, k: v}))
+    def test_flow(self):
+        import build_history as bhi
+        with tempfile.TemporaryDirectory() as t:
+            r = Path(t); put = lambda i, y, o: ((r / "h" / i).mkdir(parents=True, exist_ok=True), (r / "h" / i / f"{y}.json").write_text(json.dumps(o)))
+            put("08-04", 2025, {"2025-12-31": {"110001": {"13": [100, 5000], "06": [50.26, 3000]}, "220001": {"13": [10, 700]}}}); put("08-04", 2026, {"2026-01-02": {"110001": {"13": [1.26, 90]}}}); put("12-01", 2026, {"2026-01-02": {"110001": {"01": [7, 70]}}}); put("99-99", 2026, {"2026-01-02": {"1": {"1": [1, 1]}}})
+            ix = {"items": {"08-04": {}}, "past": {"12-01": {}}}; f = bhi.flow(r, ix); self.assertEqual(f["days"], ["2025-12-31", "2026-01-02"]); self.assertEqual(f["items"], {"08-04": {"g": "fruit", "k": [160, 1.3], "a": [8700, 90]}, "12-01": {"g": "veg", "k": [0, 7], "a": [0, 70]}})
+            self.assertEqual(bhi.flow(r, ix, 1)["days"], ["2026-01-02"])
     def test_nothing_to_compare(self): self.assertIsNone(bh.compare({}, {self.K("대"): [1, 1, 1]})["same"])
 
 

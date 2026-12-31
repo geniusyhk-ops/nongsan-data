@@ -1,22 +1,22 @@
 // 주소, 시장 한 곳·관심 품목 화면, 통합 검색, 누르기와 입력 처리, 시작. 홈·목록·랭킹·분석 화면은 views.js
 const fromURL = (q) => {
-  const p = new URLSearchParams(q.split("#")[0]), v = p.get("view"), k = p.get("sort"), kind = hasKey(KINDS, p.get("kind")) ? p.get("kind") : "farm", cat = Object.values(home.items).some((x) => x.cat === p.get("cat")) ? p.get("cat") : ""; if (p.get("item")) return itemURL(p);
+  const p = new URLSearchParams(q.split("#")[0]), v = p.get("view"), k = p.get("sort"), kind = hasKey(KINDS, p.get("kind")) ? p.get("kind") : "farm", cat = Object.values(home.items).some((x) => x.cat === p.get("cat")) ? p.get("cat") : ""; if (v === "flow") return flowURL(p); if (p.get("item")) return itemURL(p);
   if (v === "rank" || (v === "list" && hasKey(RANKS, k) && k !== "amount")) return { view: "rank", sort: hasKey(RANKS, k) ? k : "up", kind, cat };          // 7단계까지의 ?view=list&sort=up 주소도 같은 순위로 연다
   if (v === "list") { const s = hasKey(COL, k) && COL[k][3] ? k : k === "name" ? "item" : "amount"; return { view: "list", sort: s, dir: { up: 1, down: -1 }[p.get("dir")] || (COL[s][1] ? -1 : 1), kind, cat }; }
   if (v === "market" && hasKey(ix.market_names, p.get("market"))) return { view: "market", market: p.get("market"), corp: hasKey(home.corps, p.get("corp")) ? p.get("corp") : "" }; if (v === "compare") return { view: "compare", items: [...new Set((p.get("items") || "").split(","))].filter((i) => hasKey(ix.items, i) && (home.items[i] || ix.items[i].last)).slice(0, 4), span: [30, 90, 180, 365].includes(+p.get("span")) ? +p.get("span") : 90 };
   return { view: ["fav", "markets", "stats"].includes(v) ? v : "home" };
 };
 function pageURL(s) {
-  if (s.view === "item") return toURL(s); if (s.view === "compare") return cmpURL(s.items, s.span); if (s.view === "home") return "./"; const p = new URLSearchParams({ view: s.view }); if (s.view === "market") { p.set("market", s.market); if (s.corp) p.set("corp", s.corp); }
+  if (s.view === "item") return toURL(s); if (s.view === "flow") return flowTo(s.fl); if (s.view === "compare") return cmpURL(s.items, s.span); if (s.view === "home") return "./"; const p = new URLSearchParams({ view: s.view }); if (s.view === "market") { p.set("market", s.market); if (s.corp) p.set("corp", s.corp); }
   if (s.view === "rank") p.set("sort", s.sort); if (s.view === "list") { if (s.sort !== "amount") p.set("sort", s.sort); if (s.dir !== (COL[s.sort][1] ? -1 : 1)) p.set("dir", s.dir > 0 ? "up" : "down"); } if (["rank", "list"].includes(s.view)) { if (s.kind !== "farm") p.set("kind", s.kind); if (s.cat) p.set("cat", s.cat); } return "?" + p;
 }
 // 주소가 따로 있는 화면이면 그 주소로, 아니면 그대로. 화면 안에서 옮겨 다닐 때는 data-go의 ?… 를 쓴다
 const nice = (u) => { const p = Core.toPath(u, CATS); return p && PAGES.has(p.split("#")[0]) ? p : u; }, here = () => (PAGES.size && Core.toQuery(location.pathname, CATS)) || location.search;
 const spark = (v, w = 104, h = 30) => { const p = v.map((y, i) => [i, y]).filter((x) => x[1] != null); if (p.length < 2) return '<small>자료 부족</small>'; const lo = Math.min(...p.map((x) => x[1])), hi = Math.max(...p.map((x) => x[1])), X = (i) => 4 + (i / (v.length - 1)) * (w - 8), Y = (y) => h - 5 - ((y - lo) / (hi - lo || 1)) * (h - 10); return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="최근 ${v.length}거래일 흐름"><polyline points="${p.map(([i, y]) => `${X(i).toFixed(1)},${Y(y).toFixed(1)}`).join(" ")}" fill="none" stroke="#52635c" stroke-width="1.7"/><circle cx="${X(p.at(-1)[0])}" cy="${Y(p.at(-1)[1])}" r="3" fill="#116447"/></svg>`; };
-const eok = (a) => (a >= 1e8 ? (a / 1e8).toFixed(1) + "억원" : n0(a / 1e4) + "만원"), ton = (k) => (k >= 1e4 ? n1(k / 1000) + "톤" : n0(k) + "kg");
+const eok = (a) => (a >= 1e8 ? (a / 1e8).toLocaleString("ko", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "억원" : n0(a / 1e4) + "만원"), ton = (k) => (k >= 1e4 ? n1(k / 1000) + "톤" : n0(k) + "kg");
 const itemLink = (i, text, cond = {}) => { const s = fresh(i, cond); return `<a href="${esc(nice(toURL(s)))}" data-go="${esc(toURL(s))}">${text}</a>`; }, dupName = (i, v) => (Object.values(home.items).filter((x) => x.name === v.name).length > 1 ? `${esc(v.name)} <small>${esc(v.cat)}</small>` : esc(v.name));
 
-const drawPage = () => (S.view === "home" || ($("#front").innerHTML = ""), { home: drawHome, list: drawList, rank: drawRank, markets: drawMarkets, stats: drawStats, market: drawMarketPage, fav: drawFavPage, compare: () => drawCompare() })[S.view]();
+const drawPage = () => (S.view === "home" || ($("#front").innerHTML = ""), { home: drawHome, list: drawList, rank: drawRank, markets: drawMarkets, stats: drawStats, market: drawMarketPage, fav: drawFavPage, compare: () => drawCompare(), flow: () => drawFlow() })[S.view]();
 
 // ── 관심 품목의 최신 시세 ──
 // 최근 이틀을 먼저 받아 값과 거래일을 보이고(early), 7거래일 평균과 흐름은 그 뒤에 채운다

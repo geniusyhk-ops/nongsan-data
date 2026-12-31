@@ -33,6 +33,16 @@ def stamp(root, ix):
             if p.parent.name in ix.get(k, {}): ix[k][p.parent.name].setdefault("h", {})[p.stem] = st.sha(p.read_bytes())[:10]
     return ix
 
+def flow(root, ix, n=400):
+    """시장 흐름 화면(next/flow.js)이 읽는 한 파일: 최근 n거래일의 품목별 하루 합계. {days: [날짜], items: {품목: {g 분류, k [kg], a [금액]}}}. h/와 같은 기준이고 거래가 없는 날은 0"""
+    import build_home; by = {}
+    for p in (root / "h").glob("*/*.json"):
+        i = p.parent.name
+        if i in ix["items"] or i in ix.get("past", {}):
+            for d, m in st.read_json(p).items(): v = [x for y in m.values() for x in y.values()]; by.setdefault(i, {})[d] = [sum(x[0] for x in v), sum(x[1] for x in v)]
+    days = sorted({d for v in by.values() for d in v})[-n:]; kg = lambda x: round(x) if x >= 100 else round(x, 1)
+    return {"days": days, "items": {i: {"g": build_home.group_of(i), "k": [kg(v[d][0]) if d in v else 0 for d in days], "a": [v[d][1] if d in v else 0 for d in days]} for i, v in sorted(by.items()) if any(d in v for d in days)}}
+
 def main(folder):
     import build_public as bp
     root = Path(folder); names = {"-".join(k.split("|")[:2]): n for k, n in bp.no.master("goods").items()}; skip = []

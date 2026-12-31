@@ -42,7 +42,7 @@ jobs:
         with: { python-version: "3.14" }
       - name: 계산 시험        # 틀린 계산이 배포되지 않게 한다
         if: steps.go.outcome == 'success'
-        run: node --test tests/calc.test.cjs tests/core.test.cjs tests/pages.test.cjs tests/grade.test.cjs tests/legacy.test.cjs tests/rate.test.cjs      # 나머지 둘은 화면 자료(precise/data)가 있어야 돈다
+        run: node --test tests/calc.test.cjs tests/core.test.cjs tests/pages.test.cjs tests/grade.test.cjs tests/legacy.test.cjs tests/rate.test.cjs tests/flow.test.cjs      # 나머지 둘은 화면 자료(precise/data)가 있어야 돈다
       - name: 모으기
         if: steps.go.outcome == 'success'
         run: |

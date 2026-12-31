@@ -13,7 +13,7 @@
 
 비공개 저장소: raw/origin/YYYY/MM/DD/<시장>.<sha 12자>.jsonl.gz  내용이 이름이라 정정돼도 앞 판이 남는다
               history/ quarantine/  정정 이력과 격리본.   state/<때>.tar.gz  상태 파일과 화면 자료 한 묶음.   state/current.json  지금 쓰는 묶음
-공개 저장소:   d/<품목>/<날짜>.<판>.json  s/<판>/<품목>.json  releases/<판>/{index,home,codes}.json   한 번 쓰면 바뀌지 않는다.   current.json  지금 보여 줄 판
+공개 저장소:   d/<품목>/<날짜>.<판>.json  s/<판>/<품목>.json  releases/<판>/{index,home,codes,flow}.json   한 번 쓰면 바뀌지 않는다.   current.json  지금 보여 줄 판
 어디서 끊겨도 current.json을 바꾸기 전이면 앞선 정상 판이 그대로 쓰인다."""
 import datetime, gzip, io, json, os, sys, tarfile, tempfile, urllib.request, uuid
 from pathlib import Path
@@ -109,7 +109,7 @@ def release():
     old = st.read_json(bp.OUT / "old.json")
     if old: ix["old"] = old["v"]; ix["past"] = {i: v for i, v in old.get("items", {}).items() if i not in ix["items"]}          # 지난 날짜 상세(o/<판>/)와 요즘 거래가 없는 품목(이름과 마지막 거래일만). cloud.py history가 올린다
     import build_history as bh; bh.stamp(bp.OUT, ix); files.update({f"h/{i}/{y}.{x}.json": (bp.OUT / "h" / i / f"{y}.json").read_bytes() for i, y, x in longs(ix)})          # 긴 흐름. 해마다 한 파일이라 지난해 것은 다시 올리지 않는다
-    body = {"index.json": js(ix), "home.json": js(home), "codes.json": js(codes)}; rid = ix["built"].replace("-", "").replace(":", "") + "-" + st.sha(b"".join(body.values()))[:8]
+    body = {"index.json": js(ix), "home.json": js(home), "codes.json": js(codes), "flow.json": js(bh.flow(bp.OUT, ix))}; rid = ix["built"].replace("-", "").replace(":", "") + "-" + st.sha(b"".join(body.values()))[:8]
     return rid, {**files, **{f"releases/{rid}/{k}": x for k, x in body.items()}}, {"release": rid, "built": ix["built"], "day": home["day"]}
 
 def outside(cur, base):

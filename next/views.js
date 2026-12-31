@@ -46,7 +46,7 @@ function basisLine() {
 // ── 메뉴와 머리 ──
 function drawMenu() {
   const now = { item: "list", market: "markets", rank: "stats", compare: "stats" }[S?.view] || S?.view, F = mem.favs.length, age = Math.round((Date.parse(today()) - Date.parse(home.day)) / 864e5);
-  $("#menu").innerHTML = [["home", "시장 현황", "./"], ["list", "전체 시세", "?view=list"], ["markets", "시장별 시세", "?view=markets"], ["stats", "시세 분석", "?view=stats"], ["fav", `관심 품목${F ? ` ${F}` : ""}`, "?view=fav"]].map(([k, t, u]) => goA(u, t, "", k === now ? 'aria-current="page"' : "")).join("");
+  $("#menu").innerHTML = [["home", "시장 현황", "./"], ["flow", "시장 흐름", "?view=flow"], ["list", "전체 시세", "?view=list"], ["markets", "시장별 시세", "?view=markets"], ["stats", "시세 분석", "?view=stats"], ["fav", `관심 품목${F ? ` ${F}` : ""}`, "?view=fav"]].map(([k, t, u]) => goA(u, t, "", k === now ? 'aria-current="page"' : "")).join("");
   $("#fresh").innerHTML = `<b>${md(home.day)} 거래 기준</b> · ${age > 0 ? `${age}일 전` : "오늘"}<br>${((t) => `${md(t.slice(0, 10))} ${t.slice(11)}`)(LIVE(home.day)?.at || ix.built)} 갱신 · ${dayState(home.day)[1]}`; $("#favlink").innerHTML = `★ 관심 ${F}`;
 }
 

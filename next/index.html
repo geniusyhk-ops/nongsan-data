@@ -17,7 +17,7 @@
     <nav class="gnav" aria-label="전체 메뉴"><a href="./" aria-current="page">농산물 시세</a><a href="../journal/#list">내 출하일지</a><a href="../journal/#farm">농장 관리</a><a href="../journal/#settings">설정</a></nav>
     <a id="favlink" href="?view=fav" data-go="?view=fav">★ 관심 0</a>
   </div>
-  <nav aria-label="세부 메뉴"><div class="wrap navrow"><div id="menu"><a href="./">시장 현황</a><a href="?view=list">전체 시세</a><a href="?view=markets">시장별 시세</a><a href="?view=stats">시세 분석</a><a href="?view=fav">관심 품목</a></div><span class="gap"></span><span class="row"><p id="fresh"></p><button type="button" data-view-open>화면 설정</button></span></div></nav>
+  <nav aria-label="세부 메뉴"><div class="wrap navrow"><div id="menu"><a href="./">시장 현황</a><a href="?view=flow">시장 흐름</a><a href="?view=list">전체 시세</a><a href="?view=markets">시장별 시세</a><a href="?view=stats">시세 분석</a><a href="?view=fav">관심 품목</a></div><span class="gap"></span><span class="row"><p id="fresh"></p><button type="button" data-view-open>화면 설정</button></span></div></nav>
 </header>
 <main id="main" class="wrap">
   <script>{ const m = document.currentScript.parentNode, d = m.dataset.day; try { if (d && m.dataset.path === "" && location.search) m.classList.add("swap"); if (d && m.dataset.path === "" && !sessionStorage.getItem("nongsan.count")) m.classList.add("precount"); } catch {} }</script>
@@ -46,6 +46,6 @@
 <footer class="wrap"><p>자료: 한국농수산식품유통공사 전국 공영도매시장 경매원천정보(공공데이터포털). 가격은 참고용이며 실제 정산과 다를 수 있습니다.</p><p><a href="../">정산 시세판(정산 금액 160일, 경매 시세와 별도 집계)</a></p></footer>
 <div id="pop" role="dialog" hidden></div><div id="tip" hidden></div><div id="toast" role="status" aria-live="polite"></div>
 <noscript><p class="wrap note">조건 선택, 검색, 차트는 자바스크립트를 사용해야 합니다.</p></noscript>
-<script src="paths.js"></script><script src="../precise/source.js"></script><script src="../precise/calc.js"></script><script src="core.js"></script><script src="app.js"></script><script src="live.js"></script><script src="mine.js"></script><script src="pages.js"></script><script src="views.js"></script><script src="nation.js"></script><script src="board.js"></script><script src="ledger.js"></script><script src="compare.js"></script>
+<script src="paths.js"></script><script src="../precise/source.js"></script><script src="../precise/calc.js"></script><script src="core.js"></script><script src="app.js"></script><script src="live.js"></script><script src="mine.js"></script><script src="pages.js"></script><script src="views.js"></script><script src="nation.js"></script><script src="board.js"></script><script src="ledger.js"></script><script src="compare.js"></script><script src="flowcalc.js"></script><script src="flow.js"></script>
 </body>
 </html>
