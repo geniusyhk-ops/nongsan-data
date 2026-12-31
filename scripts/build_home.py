@@ -138,10 +138,10 @@ def build(out=OUT, spec=SPEC):
     farm = lambda d: {i: c for i, c in data[d].items() if c and not FISH.search(ix["items"][i]["cat"])}
     for i in data[day]:
         b = data[day][i]; series = [round(sum(x[1] for x in c.values()) / sum(x[0] for x in c.values()), 1) if (c := data[d].get(i)) else None for d in chain]
-        r = compare(data[chain[-2]].get(i, {}), b) if len(chain) > 1 else {}
+        r = compare(data[chain[-2]].get(i, {}) if len(chain) > 1 else {}, b)          # 앞날이 없어도 오늘 값은 남긴다
         if not b: continue
         steps = [compare(data[x].get(i, {}), data[y].get(i, {})) for x, y in zip(chain, chain[1:])]; moves = [s["same"] for s in steps if s["same"] is not None and not why_not(s)]
-        r["swing"] = round(sum(map(abs, moves)) / len(moves), 2) if len(moves) >= 4 else None; r["swing_n"] = len(moves); r["skip"] = why_not(r) if r.get("before") else "직전 거래일에 경매 없음"; r["days"] = series; r["amts"] = [round(sum(x[1] for x in data[d].get(i, {}).values())) or None for d in chain]
+        r["swing"] = round(sum(map(abs, moves)) / len(moves), 2) if len(moves) >= 4 else None; r["swing_n"] = len(moves); r["skip"] = why_not(r) if r["before"] else "직전 거래일에 경매 없음" if len(chain) > 1 else "직전 거래일 자료 없음"; r["days"] = series; r["amts"] = [round(sum(x[1] for x in data[d].get(i, {}).values())) or None for d in chain]
         v = ix["items"][i]; items[i] = {"name": v["name"], "cat": v["cat"], "fish": bool(FISH.search(v["cat"])), "group": group_of(i), **r, "trend": trend([data[d].get(i, {}) for d in chain])}
         g = collections.defaultdict(lambda: [0.0, 0.0, 0])
         for k, x in b.items(): t = g[k[:2]]; t[0] += x[0]; t[1] += x[1]; t[2] += x[2]

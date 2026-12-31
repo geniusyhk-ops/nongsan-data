@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="전국 공영도매시장 농수산물 정산 시세와 출하량을 품목, 시장, 기간별로 비교하고 CSV로 저장하세요."><title>농수산물 시세·출하량</title
-  ><link rel="stylesheet" href="next/tokens.css?v=20261226" /><script src="next/view.js?v=20261226"></script><link rel="stylesheet" href="style.css?v=20261226" />
+  ><link rel="stylesheet" href="next/tokens.css?v=20261226" /><script src="next/view.js?v=20261226"></script><link rel="stylesheet" href="style.css?v=20261231" />
   <body>
     <script>
       const requestedView = new URLSearchParams(location.search).get("view");
@@ -41,6 +41,7 @@
         <nav aria-label="세부 메뉴" id="nav"></nav>
       </div>
     </header>
+    <p id="role">이 화면은 정산이 끝난 금액을 약 160일 동안 품목별로 합한 <b>정산 시세판</b>입니다. 오늘 경매 시세와 등급·중량별 비교는 <a href="https://antspring.com/">시세밭</a>에서 볼 수 있으며, 집계 자료가 달라 두 화면의 숫자가 다를 수 있습니다.</p>
     <div id="short" role="region" aria-label="품목 바로가기"></div>
     <nav id="cats" aria-label="품목 분류"></nav>
     <main>정산 자료를 불러오는 중입니다…</main>

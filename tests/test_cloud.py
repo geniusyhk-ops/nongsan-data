@@ -76,6 +76,11 @@ class Cloud(unittest.TestCase):
         self.later(); self.bad = {m: st.ApiError("HTTP 500") for m in st.MARKETS}
         with mock.patch.object(co, "call_page", side_effect=st.ApiError("HTTP 500")): self.assertNotEqual(self.go(), 0)
         self.assertEqual(self.cur(), self.first); self.lock_free(); self.bad = {}; self.put("2023-05-09", 50000); self.later(3); self.assertEqual(self.go(), 0); self.assertEqual(self.cur()["day"], "2023-05-09")
+    def test_unreachable_source_gives_up_early_so_the_next_run_can_try(self):
+        self.later(); self.put("2023-05-09", 50000); n = []
+        def dead(source, day, market, *a): n.append(market); raise st.ApiError("URLError")
+        with mock.patch.object(co.run, "__defaults__", (dead, lambda s: None)): self.assertEqual(self.go(), 3)
+        self.assertEqual((len(set(n)), len(n)), (3, 12)); self.assertEqual(self.cur(), self.first); self.lock_free(); self.later(2); self.assertEqual(self.go(), 0); self.assertEqual(self.cur()["day"], "2023-05-09")
     def test_daily_limit_stops_and_the_next_run_continues(self):
         self.later(); self.put("2023-05-09", 50000); self.bad = {"310101": st.RateLimited("HTTP 429")}; self.assertEqual(self.go(), 3); self.assertEqual(self.cur()["release"], self.first["release"]); self.bad = {}; self.later(3); self.assertEqual(self.go(), 0); self.assertEqual(self.cur()["day"], "2023-05-09")
     def test_a_few_missing_markets_are_published_and_marked(self):
@@ -117,6 +122,18 @@ class Cloud(unittest.TestCase):
         for i, v in ix["items"].items():
             for d in v["days"]: self.assertIn(f"public/d/{i}/{d}.{ix['days'][d]['v']}.json", self.f.data)
         self.assertEqual(len([k for k in self.f.data if f"/d/08-04/{DAYS[7]}." in k]), 1); self.assertGreater(len([k for k in self.f.data if k.startswith(f"private/raw/origin/2023/05/08/{MK}.")]), 1)     # 비공개 원본은 지우지 않는다
+    def test_replaced_history_is_deleted_only_when_no_release_needs_it(self):
+        src = Path(self.t.name) / "지난"; O = lambda: {k.split("/")[2] for k in self.f.data if k.startswith("public/o/")}
+        def history(price): st.write_json(src / "o" / "08-04" / "2022-05-08.json", {"p": [price]}); st.write_json(src / "o" / "days.json", {"items": {"08-04": {"name": "딸기", "cat": "과일과채류", "days": ["2022-05-08"]}}}); self.later(); self.fresh(); self.assertEqual(self.quiet(cloud.history, src), 0, self.said)
+        with mock.patch.object(cloud, "KEEP_RELEASES", 2):
+            history(1); a = O(); history(2); self.assertEqual(len(O()), 2, "앞 판으로 되돌릴 수 있는 동안은 두 벌"); self.put("2023-05-11", 50000)
+            self.f.fail = lambda m, k: 503 if m == "DELETE" and k.startswith("public/o/") else None; self.go(); self.assertEqual(len(O()), 2)
+            self.f.fail = lambda m, k: None; self.later(); self.put("2023-05-12", 50000); self.assertEqual(self.go(), 0)
+        b = O(); self.assertEqual(len(b), 1); self.assertTrue(b.isdisjoint(a)); self.assertEqual(b, {self.obj(f"public/releases/{self.cur()['release']}/index.json")["old"]})
+    def test_states_keep_the_last_of_each_day_and_the_first_of_each_month(self):
+        with mock.patch.object(cloud, "KEEP_STATES", 2):
+            for _ in range(7): self.later(12); self.go()
+        L = sorted(k.split("/")[-1][:8] for k in self.f.data if k.startswith("private/state/") and k.endswith(".tar.gz")); self.assertEqual(L, ["20230509", "20230511", "20230512"]); self.assertIn("private/" + self.obj("private/state/current.json")["key"], self.f.data)
     def test_restore_brings_back_everything(self):
         d = Path(self.t.name) / "복구"; self.assertEqual(self.quiet(cloud.restore, d), 0); self.assertEqual(len(list((d / "raw").rglob("*.gz"))), len(DAYS)); self.assertEqual(json.loads((d / "화면자료/home.json").read_text(encoding="utf-8"))["day"], DAYS[7]); self.assertEqual(self.quiet(cloud.restore, d), 1)
         k = next(k for k in self.f.data if k.startswith("private/raw/")); self.f.data[k] = b"x"; self.assertRaises(r2.StoreError, self.quiet, cloud.restore, Path(self.t.name) / "복구2")

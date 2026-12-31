@@ -54,6 +54,11 @@ class Collector(unittest.TestCase):
         self.assertEqual(st.read_raw("origin", DAY, MK), rows)             # 앞자리 0, 따옴표, 줄바꿈, null, 뒤 공백까지 그대로
         self.assertEqual((rec()["state"], rec()["rows"]), ("ok", 3))
 
+    def test_new_timestamp_or_order_is_not_a_correction(self):
+        go(pages((2, [row(1), row(2)]))); p = st.raw_path("origin", DAY, MK); rows = [row(2, mdfcn_dt="2020-01-09 01:00:00"), row(1)]
+        p.write_bytes(st.gzip.compress(st.gzip.decompress(p.read_bytes()), 1, mtime=0)); m = st.manifest("origin", DAY); m["markets"][MK]["sha256"] = st.sha(p.read_bytes()); st.write_json(st.manifest_path("origin", DAY), m)          # 다른 컴퓨터가 압축한 파일
+        was, v = p.read_bytes(), rec(); go(pages((2, rows))); self.assertEqual((p.read_bytes(), rec()["sha256"], rec()["attempts"]), (was, v["sha256"], 2)); self.assertNotIn("changes", rec())
+        go(pages((2, [rows[0], row(1, qty="9.000")]))); self.assertEqual(len(rec()["changes"]), 1); self.assertNotEqual(p.read_bytes(), was)          # 거래가 하나라도 바뀌면 저장한다
     def test_rerun_does_not_grow(self):
         for _ in range(3): go(pages((2, [row(1), row(2)])))
         self.assertEqual(len(st.read_raw("origin", DAY, MK)), 2); self.assertNotIn("changes", rec())

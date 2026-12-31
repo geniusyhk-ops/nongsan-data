@@ -6,7 +6,7 @@ const liveText = (d) => (early(d) ? `${clock(d)} 낙찰까지 집계 중` : `${c
 function withLive([a, b], l) {
   if (l?.v !== 2 || !(l.day > b.day) || !l.home?.board) return [a, b]; const items = { ...a.items };
   for (const [i, [name, cat, sum, vars]] of Object.entries(l.items)) { const x = items[i]; items[i] = { ...(x || { name, cat }), auc: 1, days: { ...x?.days, [l.day]: sum }, vars: { ...x?.vars, ...vars } }; }
-  return [{ ...a, items, days: { ...a.days, [l.day]: l.state } }, { ...l.home, built: b.built, corps: { ...b.corps, ...l.home.corps }, areas: [...b.areas, ...l.home.areas] }];
+  return [{ ...a, items, days: { ...a.days, [l.day]: { ...l.state, kept: l.kept } } }, { ...l.home, built: b.built, corps: { ...b.corps, ...l.home.corps }, areas: [...b.areas, ...l.home.areas] }];
 }
 // 지난 날짜(1년 넘게): 목록은 품목 화면에서 한 번만 받고, 상세 파일은 그 날짜를 볼 때만 받는다. 이미 있는 날은 그대로 둔다
 let olds;

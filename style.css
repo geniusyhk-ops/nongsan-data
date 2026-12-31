@@ -681,3 +681,4 @@ svg:focus-visible {
     max-width: 100%;
   }
 }
+#role { width: min(1680px, 95%); margin: auto; padding-top: 10px; font-size: 15px; line-height: 1.5; } #role a { text-decoration: underline; }

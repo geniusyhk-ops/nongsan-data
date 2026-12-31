@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import origin_store as st, guard
 
 DAILY_CAP = 9000        # 개발계정 하루 10,000회에서 남겨 두는 여유
+GIVE_UP = 3             # 처음부터 이만큼 잇달아 연결되지 않으면 그만둔다(HTTP 오류는 연결은 된 것). 2026-12-31 원천에 닿지 못한 GitHub 컴퓨터가 시장마다 7분씩 2시간 넘게 기다려 다음 실행까지 막았다
 PAGE = 10000            # 2026-12-25 실측으로 확인한 크기
 
 
@@ -84,6 +85,10 @@ def content_sha(rows):
     """날짜를 뺀 내용. 다른 날 자료가 잘못 돌아온 것을 찾는다"""
     return st.sha("\n".join(sorted(st.json.dumps({k: v for k, v in r.items() if k != "trd_clcln_ymd"}, ensure_ascii=False, sort_keys=True) for r in rows)).encode("utf-8"))
 
+def trades(rows):
+    """줄 순서와 mdfcn_dt를 뺀 내용. 원천은 거래를 고치지 않고도 밤마다 수정 시각을 새로 찍는다(2026-12-31: 다시 저장된 724개 중 576개가 내용은 같았다)"""
+    return collections.Counter(st.json.dumps({k: v for k, v in r.items() if k != "mdfcn_dt"}, ensure_ascii=False, sort_keys=True) for r in rows)
+
 def quarantine_path(source, day, market, sha): return st.ROOT / "quarantine" / source / day / f"{market}_{sha[:12]}.jsonl.gz"
 
 def save_market(source, day, market, rows, calls=0, approve=""):
@@ -93,7 +98,9 @@ def save_market(source, day, market, rows, calls=0, approve=""):
     rec = {**old, "checked_at": at, "attempts": old.get("attempts", 0) + 1, "calls": old.get("calls", 0) + calls}
     had, path, files = old.get("rows", 0), st.raw_path(source, day, market), {}
     before = st.read_raw(source, day, market) if had else []
-    data = st.encode(rows); sig = st.sha(data); same_as = content_sha(rows) if len(rows) > 5 else ""
+    if before and trades(before) == trades(rows): rows, data = before, path.read_bytes()      # 다시 압축하면 컴퓨터마다 바이트가 달라 지문이 바뀌므로 파일을 그대로 쓴다
+    else: data = st.encode(rows)
+    sig = st.sha(data); same_as = content_sha(rows) if len(rows) > 5 else ""
     level, why = guard.risk(corps_of(before), corps_of(rows)) if had else ("first", [])
     if had and rows and len(rows) <= had * 0.5: level = "major"; why = why + [f"행 수 {had}→{len(rows)}"]
     twin = next((d for n in range(1, 8) if same_as and st.manifest(source, d := (datetime.date.fromisoformat(day) - datetime.timedelta(n)).isoformat())["markets"].get(market, {}).get("content_sha") == same_as), None)
@@ -201,6 +208,7 @@ def run(tasks, source, budget, fetch=st.http_page, sleep=time.sleep):
             stop = str(e); break
         except st.ApiError as e:
             mark(source, day, mk, "api_error", str(e)); failed.append((day, mk, str(e)))
+            if len(failed) == i + 1 == GIVE_UP and not any(x[2].startswith("HTTP") for x in failed): stop = f"처음 {GIVE_UP}곳을 모두 받지 못해 원천에 연결되지 않는 것으로 봄"; break
         seen[day] += 1
         if seen[day] == by_day[day]:
             m = st.manifest(source, day)["markets"]

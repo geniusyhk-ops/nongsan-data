@@ -22,7 +22,7 @@ import origin_store as st, build_public as bp, r2
 
 SALE = Path(__file__).resolve().parent.parent / "data" / "items"
 STATE = ("metadata", "validation", "aggregates/origin/corps"); FOREVER = "public, max-age=31536000, immutable"
-LOCK_HOURS, KEEP_STATES, KEEP_RELEASES = 3, 30, 30
+LOCK_HOURS, KEEP_STATES, KEEP_RELEASES = 3, 10, 30          # 상태 묶음은 날마다 마지막 것으로 열흘 치
 RECHECK = 10            # 며칠 앞까지 다시 볼지. 이레 뒤·여드레 뒤에 고쳐진 줄이 실제로 있다(12-10, 12-16)
 STALE_HOURS = 30          # 하루 세 번 도는데 이만큼 새 판이 없으면 멈춘 것으로 본다
 
@@ -91,9 +91,9 @@ def push(b):
     r2.many(up, todo); data = pack_state(); at = stamp(); key = f"state/{at}.tar.gz"; b.put(key, data, "application/gzip")
     if b.list(key).get(key) != len(data): raise r2.StoreError("올린 상태 묶음의 크기가 다름")
     b.put("state/current.json", js({"key": key, "sha256": st.sha(data), "bytes": len(data), "at": st.now().isoformat(timespec="seconds")}), "application/json")
-    old = sorted(k for k in b.list("state/") if k.endswith(".tar.gz")); first = {k[:12]: k for k in reversed(old)}.values()      # 달마다 첫 묶음은 남긴다
-    for k in old[:-KEEP_STATES]:
-        if k not in first: b.delete(k)
+    old = sorted(k for k in b.list("state/") if k.endswith(".tar.gz")); keep = {*{k[:12]: k for k in reversed(old)}.values(), *list({k[:14]: k for k in old}.values())[-KEEP_STATES:]}      # 달마다 첫 묶음도 남긴다
+    for k in old:
+        if k not in keep: b.delete(k)
     return len(todo), len(data)
 
 # ── 공개 저장소 ──
@@ -142,11 +142,13 @@ def prune(b, have, now):
     """최근 KEEP_RELEASES판이 가리키지 않는 화면 자료만 지운다. 모두 원본에서 다시 만들 수 있는 파생 자료다"""
     all_ = sorted({k.split("/")[1] for k in have if k.startswith("releases/")}); keep = set(all_[-KEEP_RELEASES:]) | {now}
     if len(all_) <= KEEP_RELEASES: return
-    used = set()
+    used, olds = set(), set()
     for r in keep:
         ix = read(b, f"releases/{r}/index.json")
         if not ix: return                                        # 하나라도 못 읽으면 아무것도 지우지 않는다
-        used |= {f"d/{i}/{d}.{ix['days'][d]['v']}.json" for i, v in ix["items"].items() for d in v["days"]} | {f"s/{ix['sale']}/"} | {f"h/{i}/{y}.{x}.json" for i, y, x in longs(ix)}
+        olds.add(ix.get("old")); used |= {f"d/{i}/{d}.{ix['days'][d]['v']}.json" for i, v in ix["items"].items() for d in v["days"]} | {f"s/{ix['sale']}/"} | {f"h/{i}/{y}.{x}.json" for i, y, x in longs(ix)}
+    gone = {(read(b, f"releases/{r}/index.json") or {}).get("old") for r in set(all_) - keep} - olds - {None}          # 남긴 판이 모두 새 지난 자료를 쓰게 된 뒤에만 앞 벌을 지운다
+    r2.many(b.delete, [k for v in gone for k in b.list(f"o/{v}/")])          # 판보다 먼저 지운다. 끊기면 다음 실행이 다시 찾는다
     dead = [k for k in have if (k.startswith("releases/") and k.split("/")[1] not in keep) or (k.startswith(("d/", "h/")) and k not in used) or (k.startswith("s/") and k[:k.index("/", 2) + 1] not in used)]
     r2.many(b.delete, dead); print("오래된 판 정리", len(dead), "개")
 
