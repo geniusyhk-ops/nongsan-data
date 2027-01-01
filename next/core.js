@@ -44,7 +44,7 @@ const Core = (() => {
     const out = [], put = (level, id, title, text) => out.push({ level, id, title, text }), used = (s?.days || []).filter((d) => days[d]), has = (m) => !cond.market?.length || cond.market.includes(m), short = (d) => d.slice(5);
     if (!s?.trades) put(3, "none", "비교 가능한 거래 없음", "이 조건의 거래가 없어 가격을 계산할 수 없습니다. 0원을 의미하지 않습니다.");
     const age = Math.round((Date.parse(today) - Date.parse(newest)) / 864e5);
-    if (age > 3) put(3, "old", `${age}일 전 자료`, `마지막으로 수집한 날이 ${short(newest)}입니다. 지금 시세와 다를 수 있으니 출하 판단에 그대로 쓰지 마세요.`);
+    if (age > 3) put(3, "old", `${age}일 전 자료`, "지금 시세와 다를 수 있으니 출하 판단에 그대로 쓰지 마세요.");
     if (waiting.length) put(2, "failed", "마지막 수집 실패", `${waiting.slice(-3).map(short).join(", ")} 자료 수집이 완료되지 않아 표시하지 않습니다. 화면의 값은 그 전 거래일 것입니다.`);
     const lost = [...new Set(used.flatMap((d) => days[d].missing.filter(has)))];
     if (lost.length) put(3, "market", "일부 시장 자료 미확인", `${lost.slice(0, 4).map((m) => names[m]).join(", ")}${lost.length > 4 ? ` 외 ${lost.length - 4}곳` : ""} 자료가 수집되지 않았습니다. 거래량 합계와 전국 평균이 실제와 다를 수 있습니다.`);
@@ -104,13 +104,13 @@ const Core = (() => {
   const pct = (x) => Math.abs(x).toFixed(1) + "%", num = (x) => Math.round(x).toLocaleString("ko");
   function brief(home) {
     const L = Object.entries(home.items).filter(([, v]) => !v.fish && !v.skip), out = [], T = (v) => v.trend || {}, top = (f) => L.filter(f).sort((a, b) => b[1].amount - a[1].amount), rest = (a) => (a.length > 1 ? ` 등 ${a.length}개 품목` : ""), add = (kind, text, basis, to) => out.push({ kind, text, basis, ...to }), s = home.sum;
-    if (s && home.prev) add("sum", `등락을 비교할 수 있는 농산물 ${s.items - s.none}개 중 ${s.up}개가 상승하고 ${s.down}개가 하락했습니다.`, `같은 규격끼리 · 거래가 적거나 규격이 달라 비교하지 못한 품목 ${s.none}개는 제외`, { view: "?view=rank&sort=up" });
-    const avg = L.filter(([, v]) => T(v).avg && !T(v).avg.skip).sort((a, b) => T(b[1]).avg.pct - T(a[1]).avg.pct), hi = avg[0], lo = avg.at(-1), why = (v) => `같은 규격끼리 · 비교 가능 물량 ${(T(v).avg.cover * 100).toFixed(0)}% · ${num(v.trades)}건 · kg당 ${num(v.price)}원`;
+    if (s && home.prev) add("sum", `등락을 비교할 수 있는 농산물 ${s.items - s.none}개 중 ${s.up}개가 상승하고 ${s.down}개가 하락했습니다.`, `거래가 적거나 규격이 달라 비교하지 못한 품목 ${s.none}개는 제외`, { view: "?view=rank&sort=up" });
+    const avg = L.filter(([, v]) => T(v).avg && !T(v).avg.skip).sort((a, b) => T(b[1]).avg.pct - T(a[1]).avg.pct), hi = avg[0], lo = avg.at(-1), why = (v) => `비교 가능 물량 ${(T(v).avg.cover * 100).toFixed(0)}% · ${num(v.trades)}건 · kg당 ${num(v.price)}원`;
     if (hi && T(hi[1]).avg.pct >= 10) add("avg", `${josa(hi[1].name, "은는")} 앞선 7거래일 평균보다 ${pct(T(hi[1]).avg.pct)} 높습니다.`, why(hi[1]), { item: hi[0] });
     if (lo && T(lo[1]).avg.pct <= -10) add("avg", `${josa(lo[1].name, "은는")} 앞선 7거래일 평균보다 ${pct(T(lo[1]).avg.pct)} 낮습니다.`, why(lo[1]), { item: lo[0] });
     const vol = L.filter(([, v]) => T(v).volavg?.pct >= 20).sort((a, b) => T(b[1]).volavg.pct - T(a[1]).volavg.pct)[0]; if (vol) add("vol", `${vol[1].name} 거래량은 이전 7거래일의 하루 평균보다 ${pct(T(vol[1]).volavg.pct)} 많았습니다.`, `평소에도 거래한 법인 ${T(vol[1]).volavg.corps}곳 기준 · ${num(vol[1].kg)}kg`, { item: vol[0] });
-    for (const [k, w] of [["high", "높았습니다"], ["low", "낮았습니다"]]) { const a = top(([, v]) => T(v).peak?.hit === k); const D = a.map(([, v]) => T(v).peak.days), lo = Math.min(...D), hi = Math.max(...D); if (a.length) add(k, `${a[0][1].name}${rest(a)}${a.length > 1 ? "의" : ""} 가격이 비교할 수 있었던 최근 ${lo === hi ? lo : `${lo}~${hi}`}거래일보다 모두 ${w}.`, `${a.slice(0, 5).map(([, v]) => v.name).join(", ")} · 앞선 6거래일 중 같은 규격으로 비교할 수 있는 날만 집계`, { view: "?view=stats#" + k }); }
-    for (const [sign, w, k] of [[-1, "하락했습니다", "down"], [1, "상승했습니다", "up"]]) { const a = top(([, v]) => T(v).run * sign >= 3), n = Math.min(...a.map(([, v]) => Math.abs(T(v).run))); if (a.length) add("run", `${josa(a[0][1].name + rest(a), "이가")} ${n}거래일 이상 연속 ${w}.`, `${a.slice(0, 5).map(([, v]) => v.name).join(", ")} · 날마다 같은 규격끼리 비교`, { view: "?view=stats#run" + k }); }
+    for (const [k, w] of [["high", "높았습니다"], ["low", "낮았습니다"]]) { const a = top(([, v]) => T(v).peak?.hit === k); const D = a.map(([, v]) => T(v).peak.days), lo = Math.min(...D), hi = Math.max(...D); if (a.length) add(k, `${a[0][1].name}${rest(a)}${a.length > 1 ? "의" : ""} 가격이 비교할 수 있었던 최근 ${lo === hi ? lo : `${lo}~${hi}`}거래일보다 모두 ${w}.`, `${a.slice(0, 5).map(([, v]) => v.name).join(", ")}`, { view: "?view=stats#" + k }); }
+    for (const [sign, w, k] of [[-1, "하락했습니다", "down"], [1, "상승했습니다", "up"]]) { const a = top(([, v]) => T(v).run * sign >= 3), n = Math.min(...a.map(([, v]) => Math.abs(T(v).run))); if (a.length) add("run", `${josa(a[0][1].name + rest(a), "이가")} ${n}거래일 이상 연속 ${w}.`, `${a.slice(0, 5).map(([, v]) => v.name).join(", ")}`, { view: "?view=stats#run" + k }); }
     return out;
   }
   // ── 정산자료(data/items)의 긴 흐름. days = {날짜: {a 금액, q 물량, u 단위, m: {시장: [물량, 금액]}}}. 품종·규격·거래 방식이 섞인 평균이다 ──

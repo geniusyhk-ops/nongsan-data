@@ -226,9 +226,10 @@ const Journal = (() => {
 
   // ── 기록 하나를 말로. 계산된 값만 쓰고 원인·품질을 짐작하지 않는다 ──
   const w0 = (x) => Math.round(x).toLocaleString("ko"), kgText = (x) => x.toLocaleString("ko", { maximumFractionDigits: 2 });
-  function say(s, a, today = "") {
-    const t = totals(s), L = [], when = !today || baseDay(s) === today ? "오늘" : `${+baseDay(s).slice(5, 7)}월 ${+baseDay(s).slice(8)}일`; if (!t.sent) return ["출하량이 입력되지 않았습니다."]; L.push(`${when} 총 ${w0(t.sent)}상자${t.sentKg ? `, ${kgText(t.sentKg)}kg` : ""}을 출하했습니다.${t.noKg ? " 중량이 확인되지 않은 규격은 총중량에서 제외했습니다." : ""}`);
-    if (t.pending && t.sold) L.push(`결과 미확인 ${w0(t.pending)}상자가 있습니다.`); if (!t.sold) { L.push(t.open ? "낙찰단가를 입력하면 시장가격과 비교합니다." : "판매된 물량이 없습니다."); return L; } L.push(`판매금액은 ${w0(t.amount)}원입니다.${t.open ? ` 단가가 입력되지 않은 ${t.open}개 행은 제외되어 있습니다.` : ""}`);
+  // 바로 아래에 같은 수치의 표가 있는 화면(brief)에서는 출하량과 판매금액을 되풀이하지 않는다
+  function say(s, a, today = "", brief = false) {
+    const t = totals(s), L = [], when = !today || baseDay(s) === today ? "오늘" : `${+baseDay(s).slice(5, 7)}월 ${+baseDay(s).slice(8)}일`; if (!t.sent) return ["출하량이 입력되지 않았습니다."]; if (!brief) L.push(`${when} 총 ${w0(t.sent)}상자${t.sentKg ? `, ${kgText(t.sentKg)}kg` : ""}을 출하했습니다.`); if (t.noKg) L.push("중량이 확인되지 않은 규격은 총중량에서 제외했습니다.");
+    if (!brief && t.pending && t.sold) L.push(`결과 미확인 ${w0(t.pending)}상자가 있습니다.`); if (!t.sold) { L.push(t.open ? "낙찰단가를 입력하면 시장가격과 비교합니다." : "판매된 물량이 없습니다."); return L; } if (!brief) L.push(`판매금액은 ${w0(t.amount)}원입니다.`); if (t.open) L.push(`단가가 입력되지 않은 ${t.open}개 행은 판매금액에서 제외되어 있습니다.`);
     if (!s.auctionDate) L.push("실제 경매일을 입력하면 해당 날짜의 시장가격과 비교합니다."); else if (!a || a.state === "wait") L.push("이 날짜의 시장자료가 아직 없습니다. 수집되면 자동으로 비교합니다."); else if (a.diff === null) L.push("같은 조건의 시장 거래가 부족하여 비교할 수 없습니다.");
     else { L.push(`같은 조건의 시장 평균보다 ${Math.abs(a.diff) < 1 ? "같은 금액입니다." : `${w0(Math.abs(a.diff))}원(${Math.abs(a.pct).toFixed(1)}%) ${a.diff > 0 ? "더" : "덜"} 받았습니다.`}`); if (a.cover < 99.5) L.push(`비교에 포함된 금액은 전체의 ${a.cover.toFixed(0)}%입니다.`); }
     return L;
