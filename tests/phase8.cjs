@@ -32,7 +32,7 @@ let n = 0; const NOW = Date.parse(DAY + "T12:00:00+09:00") + 864e5, ok = (id, t,
   // I 검색 결과 없음
   p = await open(); await p.fill("#q", "없는이름이다"); A.match(await text(p, "#hits"), /없습니다[\s\S]*많이 거래된 품목/); await shot(p, "I_검색없음"); await p.locator("#hits a").first().click(); await ready(p); A.ok(P(p).get("item")); A.equal(await p.locator("#hits").isVisible(), false); ok("I", "검색 결과가 없으면 이유와 갈 곳을 보여 줌");
   // J 자료 누락 시장
-  p = await open("", null, swap("index.json", (x) => { x.days[DAY].missing = ["110001"]; })); A.match(await text(p, "#state"), /시장 1곳 자료 미수집/); await p.click(".basis1 summary"); A.match(await text(p, ".basis1"), /수집되지 않은 시장: 서울가락/); ok("J", "못 받은 시장은 요약·시장 표·자료 설명에 모두 표시"); await shot(p, "J_누락시장");
+  p = await open("", null, swap("index.json", (x) => { x.days[DAY].missing = ["110001"]; })); A.match(await text(p, "#nbasis"), /시장 1곳 자료 미수집/); await p.click(".basis1 summary"); A.match(await text(p, ".basis1"), /수집되지 않은 시장: 서울가락/); ok("J", "못 받은 시장은 요약·시장 표·자료 설명에 모두 표시"); await shot(p, "J_누락시장");
   // K 휴장일 방문
   const nextDay = new Date(Date.parse(DAY) + 864e5).toISOString().slice(0, 10), closed = (miss) => swap("index.json", (x) => { x.days[nextDay] = { ...x.days[DAY], missing: miss, absent: {}, closed: Object.keys(x.market_names) }; }); p = await open("", null, closed([])); A.match(await text(p, "#front .alert"), /거래가 없던 날입니다[\s\S]*가장 가까운 거래일/); await shot(p, "K_휴장일"); p = await open("", null, closed(["110001"])); A.match(await text(p, "#front .alert"), /자료가 수집되지 않았습니다/); ok("K", "쉰 날과 못 받은 날을 다른 말로 알리고 마지막 거래일 값을 보여 줌");
   // L 가격 정정
