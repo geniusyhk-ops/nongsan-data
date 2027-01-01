@@ -45,6 +45,7 @@ async function go(change, how = "push") {
   if (how) history[how + "State"](null, "", nice(pageURL(S))); View.remember(); drawMenu(); if (!isBaked()) baked = undefined; if (baked === undefined || $("#extra")?.dataset.built !== home.built) $("#extra")?.remove();
   if (S.view !== "item") { abort?.abort(); $("#item").hidden = true; if (was !== S.view || how === "push") scrollTo(0, 0); return drawPage(); }
   $("#page").innerHTML = $("#front").innerHTML = ""; $("#item").hidden = false; mid("#menu"); if (was !== "item" || (S.focus && !old.focus)) scrollTo(0, 0);
+  askSteps();          // 경매자료와 나란히 받아 두어, 나중에 끼어들며 아래를 밀지 않게
   if (was !== "item" || !same(old, S)) { chart.zoom = chart.day = null; for (const t of Object.values(T)) { t.page = 1; t.checked.clear(); t.only = false; } dests = dests.filter((d) => d.edited && old?.item === S.item); if (String(old?.cond?.wt) !== String(S.cond.wt)) for (const d of dests) d.price = ""; }          // 상자 무게가 바뀌면 앞 무게의 단가를 쓰지 않는다
   if (was !== "item" || old.item !== S.item) { chart.mk = []; dests = []; await open(); } else if (need(S).some((d) => !tables.has(S.item + "/" + d))) await open(); else render();
 }
@@ -69,7 +70,7 @@ function need(s, all = Object.keys(ix.items[s.item].days).sort()) {
   return all.filter((d) => d >= base || (d >= a && d <= b) || (d >= shift(ly, -3) && d <= shift(ly, 3))).reverse();
 }
 const FAILED = () => `<div class="empty"><p>자료를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</p>${btn("다시 불러오기", "retry", "", "main")}</div>`;
-function wipe(item) { M = null; $("#head").innerHTML = `<h1>${esc(ix.items[item].name)}</h1>`; $("#sum").innerHTML = '<p class="wait">시세를 불러오는 중입니다…</p>'; for (const x of ["#nat", "#natc", "#kinds", "#now"]) put(x, ""); $("#part").innerHTML = $("#ledger").innerHTML = $("#notice").innerHTML = $("#trend").innerHTML = $("#tabs").innerHTML = $("#tab").innerHTML = $("#basis").innerHTML = $("#long").innerHTML = $("#story").innerHTML = $("#rel").innerHTML = ""; }
+function wipe(item) { M = null; $("#head").innerHTML = `<h1>${esc(ix.items[item].name)}</h1>`; $("#sum").innerHTML = '<p class="wait">시세를 불러오는 중입니다…</p>'; for (const x of ["#nat", "#steps", "#natc", "#kinds", "#now"]) put(x, ""); $("#part").innerHTML = $("#ledger").innerHTML = $("#notice").innerHTML = $("#trend").innerHTML = $("#tabs").innerHTML = $("#tab").innerHTML = $("#basis").innerHTML = $("#long").innerHTML = $("#story").innerHTML = $("#rel").innerHTML = ""; }
 async function open(again) {          // again: 다 그린 화면에 지난 날짜만 더한다. 나온 값을 "불러오는 중"으로 되돌리지 않는다
   if (noDays(S.item)) { const s = S; abort?.abort(); wipe(S.item); await withOld(); if (S !== s) return; if (noDays(S.item)) return void ($("#sum").innerHTML = FAILED()); }          // 철 지난 품목은 거래일부터 받는다
   if (S.period === "custom" && S.from < Object.keys(ix.items[S.item].days).sort()[0]) { const s = S; await withOld(); if (S !== s) return; }
@@ -77,7 +78,7 @@ async function open(again) {          // again: 다 그린 화면에 지난 날�
   if (!keep && !days.some((d) => tables.has(item + "/" + d))) wipe(item);
   const still = () => S.item === item && S.view === "item";
   try {
-    await jobs[0]; if (still() && !keep) render(days.length > 2);
+    await jobs[0]; await Promise.race([askSteps(), new Promise((r) => setTimeout(r, 400))]); if (still() && !keep) render(days.length > 2);
     await jobs[1]; if (still()) render(); const first = !olds; if ((await withOld()) && first && still()) return open(true);
   } catch (e) {
     if (e.name === "AbortError" || me.signal.aborted) return;
@@ -123,7 +124,7 @@ const span = (a, b) => (a === b ? `${a} (${dow(a)})` : `${a} ~ ${b}`);
 
 // ── 그리기 ──
 function render(partial = false) {
-  M = model(partial); const f = S.focus && M.day; for (const x of ["#top", "#tabs", "#nat", "#natc", "#kinds"]) $(x).hidden = !!f; if (f) N = null; else drawNation(); drawHead(); drawPart(); drawNotice(); if (!f) { drawSum(); if (M.day) drawTrend(); } drawTabs(); drawTab(); drawLedger(); drawBasis(); if (!partial) { drawLong(); drawStory(); drawRel(); }
+  M = model(partial); const f = S.focus && M.day; for (const x of ["#top", "#tabs", "#nat", "#steps", "#natc", "#kinds"]) $(x).hidden = !!f; if (f) N = null; else drawNation(); drawHead(); drawPart(); drawNotice(); if (!f) { drawSum(); if (M.day) drawTrend(); } drawTabs(); drawTab(); drawLedger(); drawBasis(); if (!partial) { drawLong(); drawStory(); drawRel(); }
   const name = shortName(), mk = S.cond.market?.length === 1 ? ix.market_names[S.cond.market[0]] : "", twin = Object.values(ix.items).filter((x) => x.name === M.item.name && x.auc).length > 1 ? `(${M.item.cat})` : "";
   const p = new URLSearchParams({ item: S.item }); for (const k of ["variety", "market"]) if (S.cond[k]?.length === 1) p.set(k, S.cond[k][0]); p.set("trade", S.cond.trade?.[0] === "경매" ? "경매" : "all");
   meta(`${name}${twin} 시세·도매가격 - ${mk || "전국"} 도매시장 ${tradeText(S.cond)}`, `${mk ? mk + " " : ""}${name}${twin} 도매가격. ${M.day ? `${M.day} ${tradeText(S.cond)} 평균 ${won(M.v(M.head))}(${M.per}), ${n0(M.head.trades)}건.` : ""} 등급·크기·포장까지 같은 조건으로 시장과 법인을 비교합니다.`, "?" + p, Object.keys(S.cond).some((k) => !["variety", "market", "trade"].includes(k)) || S.period !== "last" || S.tab !== "market");

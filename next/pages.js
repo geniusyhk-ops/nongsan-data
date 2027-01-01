@@ -4,10 +4,12 @@ const fromURL = (q) => {
   if (v === "rank" || (v === "list" && hasKey(RANKS, k) && k !== "amount")) return { view: "rank", sort: hasKey(RANKS, k) ? k : "up", kind, cat };          // 7단계까지의 ?view=list&sort=up 주소도 같은 순위로 연다
   if (v === "list") { const s = hasKey(COL, k) && COL[k][3] ? k : k === "name" ? "item" : "amount"; return { view: "list", sort: s, dir: { up: 1, down: -1 }[p.get("dir")] || (COL[s][1] ? -1 : 1), kind, cat }; }
   if (v === "market" && hasKey(ix.market_names, p.get("market"))) return { view: "market", market: p.get("market"), corp: hasKey(home.corps, p.get("corp")) ? p.get("corp") : "" }; if (v === "compare") return { view: "compare", items: [...new Set((p.get("items") || "").split(","))].filter((i) => hasKey(ix.items, i) && (home.items[i] || ix.items[i].last)).slice(0, 4), span: [30, 90, 180, 365].includes(+p.get("span")) ? +p.get("span") : 90 };
+  if (v === "direct") return { view: "direct", p: /^\d\d-\d\d-\w{2,3}$/.test(p.get("p")) ? p.get("p") : "" };
+  if (v === "retail") return { view: "retail", side: p.get("side") === "who" ? "who" : "ret" };
   return { view: ["fav", "markets", "stats"].includes(v) ? v : "home" };
 };
 function pageURL(s) {
-  if (s.view === "item") return toURL(s); if (s.view === "flow") return flowTo(s.fl); if (s.view === "compare") return cmpURL(s.items, s.span); if (s.view === "home") return "./"; const p = new URLSearchParams({ view: s.view }); if (s.view === "market") { p.set("market", s.market); if (s.corp) p.set("corp", s.corp); }
+  if (s.view === "item") return toURL(s); if (s.view === "flow") return flowTo(s.fl); if (s.view === "compare") return cmpURL(s.items, s.span); if (s.view === "home") return "./"; if (s.view === "direct") return drURL(s.p); if (s.view === "retail") return rtURL(s.side); const p = new URLSearchParams({ view: s.view }); if (s.view === "market") { p.set("market", s.market); if (s.corp) p.set("corp", s.corp); }
   if (s.view === "rank") p.set("sort", s.sort); if (s.view === "list") { if (s.sort !== "amount") p.set("sort", s.sort); if (s.dir !== (COL[s.sort][1] ? -1 : 1)) p.set("dir", s.dir > 0 ? "up" : "down"); } if (["rank", "list"].includes(s.view)) { if (s.kind !== "farm") p.set("kind", s.kind); if (s.cat) p.set("cat", s.cat); } return "?" + p;
 }
 // 주소가 따로 있는 화면이면 그 주소로, 아니면 그대로. 화면 안에서 옮겨 다닐 때는 data-go의 ?… 를 쓴다
@@ -16,7 +18,7 @@ const spark = (v, w = 104, h = 30) => { const p = v.map((y, i) => [i, y]).filter
 const eok = (a) => (a >= 1e8 ? (a / 1e8).toLocaleString("ko", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "억원" : n0(a / 1e4) + "만원"), ton = (k) => (k >= 1e4 ? n1(k / 1000) + "톤" : n0(k) + "kg");
 const itemLink = (i, text, cond = {}) => { const s = fresh(i, cond); return `<a href="${esc(nice(toURL(s)))}" data-go="${esc(toURL(s))}">${text}</a>`; }, dupName = (i, v) => (Object.values(home.items).filter((x) => x.name === v.name).length > 1 ? `${esc(v.name)} <small>${esc(v.cat)}</small>` : esc(v.name));
 
-const drawPage = () => { if (S.view !== "home") $("#front").innerHTML = ""; const r = { home: drawHome, list: drawList, rank: drawRank, markets: drawMarkets, stats: drawStats, market: drawMarketPage, fav: drawFavPage, compare: () => drawCompare(), flow: () => drawFlow() }[S.view](); const at = () => { mid("#menu"); mid(".cats"); }; at(); r?.then(at, () => {}); return r; };          // 폰 홈은 메뉴를 숨기므로 화면이 바뀐 뒤에 맞춘다
+const drawPage = () => { if (S.view !== "home") $("#front").innerHTML = ""; const r = { home: drawHome, list: drawList, rank: drawRank, markets: drawMarkets, stats: drawStats, market: drawMarketPage, fav: drawFavPage, compare: () => drawCompare(), flow: () => drawFlow(), direct: () => drawDirect(), retail: () => drawRetail() }[S.view](); const at = () => { mid("#menu"); mid(".cats"); }; at(); r?.then(at, () => {}); return r; };          // 폰 홈은 메뉴를 숨기므로 화면이 바뀐 뒤에 맞춘다
 
 // ── 관심 품목의 최신 시세 ──
 // 최근 이틀을 먼저 받아 값과 거래일을 보이고(early), 7거래일 평균과 흐름은 그 뒤에 채운다
@@ -73,12 +75,16 @@ async function drawFavPage() {
 
 // ── 통합 검색 ──
 let hits = [], hi = -1;
+// '딸기 마트 가격', '배추 시세'처럼 값을 묻는 말은 떼고 품목을 찾고, 그 말에 맞는 화면도 함께 보인다
+const ASK = /^(소매|도매|중도매|중도매인|공판장?|경락|낙찰|경매|직거래|마트|소비자|오늘|요즘|현재|최근)*(가격|시세|값|비용|공판가|얼마\S*)?$/, plainWord = (q) => q.split(/\s+/).filter((w) => !ASK.test(w)).map((w) => w.replace(/(소매|도매|마트)?(가격|시세|값)$/, "") || w).join(" ");
+const PLACES = [["소매가격", "?view=retail", "품목별 가격과 한 달 전·1년 전 비교", /소매|마트|소비자|장보기/], ["중도매인 판매가격", "?view=retail&side=who", "품목별 가격과 한 달 전·1년 전 비교", /중도매|식자재|납품/], ["직거래 가격 계산", "?view=direct", "공판장·소매가격과 비교", /직거래|택배|수수료/], ["내 출하일지", "journal/#list", "출하와 정산 기록", /출하|일지|정산/]];
 const wordURL = (h) => (h.cond ? toURL(fresh(h.item, h.cond)) : h.item ? toURL(fresh(h.item, h.variety ? { variety: [h.variety] } : {})) : `?view=market&market=${h.market}${h.corp ? "&corp=" + h.corp : ""}`), wordName = (h) => (h.vname ? `${h.name} ${h.vname}` : h.name), wordOK = (h) => (h.item ? hasKey(ix.items, h.item) : hasKey(ix.market_names, h.market) && (!h.corp || hasKey(home.corps, h.corp))), wordLink = (h) => (wordOK(h) ? `<a href="${esc(wordURL(h))}" data-go="${esc(wordURL(h))}">${esc(wordName(h))}</a>` : "");
 function suggest() {
-  const q = $("#q").value.trim(), box = $("#hits"), groups = []; if (q) { const a = Core.search(ix, q, Calc, 14), p = Core.places(home, ix.market_names, q, Calc.chosung), best = (l) => Math.min(...l.map((x) => x.s)), G = [["품목", a.filter((h) => !h.variety).slice(0, 5)], ["품종", a.filter((h) => h.variety).slice(0, 6)], ["시장", p.filter((h) => !h.corp)], ["법인", p.filter((h) => h.corp)]].filter(([, l]) => l.length); const f = Core.phrase(home, ix, q, Calc); if (f) groups.push(["이 조건으로 바로 보기", [f]]); groups.push(...G.sort((x, y) => best(x[1]) - best(y[1]))); }
-  else { const w = mem.words.filter(wordOK); if (w.length) groups.push(["최근 검색", w]); const f = mem.favs.slice(0, 5).map((x) => ({ fav: favURL(x), name: favName(x).name, more: favName(x).rest })); if (f.length) groups.push(["관심 품목", f]); }
-  hits = groups.flatMap((g) => g[1]); hi = q && hits.length ? 0 : -1; let i = 0; const dup = {}; hits.forEach((h) => (dup[wordName(h)] = (dup[wordName(h)] || 0) + 1));
-  box.innerHTML = groups.map(([t, l]) => `<p>${t}</p>` + l.map((h) => `<div role="option" id="h${i}" data-hit="${i++}"><b>${esc(Core.label(h))}</b><small>${esc(h.more || (h.corp ? ix.market_names[h.market] + " 법인" : h.market ? "도매시장" : h.cat + (ix.past?.[h.item] ? ` · 마지막 거래 ${ix.past[h.item].last}` : "") + (dup[wordName(h)] > 1 ? ` · 코드 ${h.item}` : "")))}</small></div>`).join("")).join("") || (q ? `<p>'${esc(q)}'에 해당하는 품목·품종·시장·법인이 없습니다. 검색어를 줄이거나 초성(예: ㅅㅎ) 또는 여러 조건(예: 가락 설향 2kg 특)으로 검색해 주세요.</p><p>많이 거래된 품목</p><div class="chips" style="padding:2px 10px 10px">${ranked("amount").slice(0, 8).map(([i, v]) => itemLink(i, esc(v.name))).join("")}</div>` : "");
+  const typed = $("#q").value.trim(), q = plainWord(typed), box = $("#hits"), groups = []; if (q) { const a = Core.search(ix, q, Calc, 14), p = Core.places(home, ix.market_names, q, Calc.chosung), best = (l) => Math.min(...l.map((x) => x.s)), G = [["품목", a.filter((h) => !h.variety).slice(0, 5)], ["품종", a.filter((h) => h.variety).slice(0, 6)], ["시장", p.filter((h) => !h.corp)], ["법인", p.filter((h) => h.corp)]].filter(([, l]) => l.length); const f = Core.phrase(home, ix, q, Calc); if (f) groups.push(["이 조건으로 바로 보기", [f]]); groups.push(...G.sort((x, y) => best(x[1]) - best(y[1]))); }
+  if (typed) { const f = PLACES.filter(([, , , re]) => re.test(typed)).map(([name, fav, more]) => ({ name, fav, more })); if (f.length) groups.push(["화면", f]); }
+  else if (!typed) { const w = mem.words.filter(wordOK); if (w.length) groups.push(["최근 검색", w]); const f = mem.favs.slice(0, 5).map((x) => ({ fav: favURL(x), name: favName(x).name, more: favName(x).rest })); if (f.length) groups.push(["관심 품목", f]); }
+  hits = groups.flatMap((g) => g[1]); hi = typed && hits.length ? 0 : -1; let i = 0; const dup = {}; hits.forEach((h) => (dup[wordName(h)] = (dup[wordName(h)] || 0) + 1));
+  box.innerHTML = groups.map(([t, l]) => `<p>${t}</p>` + l.map((h) => `<div role="option" id="h${i}" data-hit="${i++}"><b>${esc(Core.label(h))}</b><small>${esc(h.more || (h.corp ? ix.market_names[h.market] + " 법인" : h.market ? "도매시장" : h.cat + (ix.past?.[h.item] ? ` · 마지막 거래 ${ix.past[h.item].last}` : "") + (dup[wordName(h)] > 1 ? ` · 코드 ${h.item}` : "")))}</small></div>`).join("")).join("") || (typed ? `<p>'${esc(typed)}'에 해당하는 품목·품종·시장·법인이 없습니다. 검색어를 줄이거나 초성(예: ㅅㅎ) 또는 여러 조건(예: 가락 설향 2kg 특)으로 검색해 주세요.</p><p>많이 거래된 품목</p><div class="chips" style="padding:2px 10px 10px">${ranked("amount").slice(0, 8).map(([i, v]) => itemLink(i, esc(v.name))).join("")}</div>` : "");
   box.hidden = !box.innerHTML; $("#q").setAttribute("aria-expanded", !box.hidden); mark();
 }
 const mark = () => { document.querySelectorAll("#hits [data-hit]").forEach((x, i) => { x.setAttribute("aria-selected", i === hi); if (i === hi) x.scrollIntoView({ block: "nearest" }); }); $("#q").setAttribute("aria-activedescendant", hi >= 0 ? "h" + hi : ""); }, hide = () => { $("#hits").hidden = true; $("#q").setAttribute("aria-expanded", false); };
@@ -126,6 +132,7 @@ document.addEventListener("change", async (e) => {
 });
 document.addEventListener("input", (e) => {
   const t = e.target, k = t.dataset.key; if (t.id === "q") return ix && home && suggest(); if (t.id === "price" || t.id === "boxes") { mine[t.id] = t.value; return drawMineOut(); } if (t.id === "nb") { mine.boxes = t.value; return drawNetOut(); } if (t.id === "lq") { listQ = t.value; return drawListRows(); }
+  if (t.dataset.dr) return drInput(t);
   if (t.dataset.line) { for (const d of dests) for (const l of d.lines) if (l.key === t.dataset.line) l.name = t.value.slice(0, 50) || "직접 입력 비용"; return drawNetOut(); }
   if (t.dataset.net && t.type !== "radio" && t.tagName !== "SELECT") return netEdit(t); if (k === "tq") { T[t.dataset.id].q = t.value; T[t.dataset.id].page = 1; return drawTable(t.dataset.id); }
   if (k === "popq") { const q = t.value.replace(/\s/g, ""); document.querySelectorAll("#pop label").forEach((l) => (l.hidden = !l.textContent.replace(/\s/g, "").includes(q))); }

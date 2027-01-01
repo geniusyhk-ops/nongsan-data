@@ -25,6 +25,8 @@ const Flow = (() => {
     const all = B.flatMap((b) => b.at), base = kids.map((x) => { const k = sum(x.k, all); return k > 0 ? sum(x.a, all) / k : 0; });
     return B.map((b) => { let a = 0, z = 0; kids.forEach((x, i) => { if (base[i]) { a += sum(x.a, b.at); z += sum(x.k, b.at) * base[i]; } }); return z > 0 ? (a / z) * 100 : null; });
   }
+  // 시세밭 지수(build_history.index)의 v에서 i번째 날보다 n일(0이면 직전) 앞선 마지막 값과의 차이(%). 값을 내지 않은 날은 건너뛰고, 열흘 넘게 벌어지면 견주지 않는다
+  function past(days, v, i, n) { const to = n ? shift(days[i], -n) : days[i - 1] || "", j = days.findLastIndex((d, k) => k < i && d <= to && v[k] != null); return j < 0 || days[j] < shift(to, -10) ? null : (v[i] / v[j] - 1) * 100; }
   const total = (kids, n, key = "", name = "") => { const o = { key, name, k: Array(n).fill(0), a: Array(n).fill(0) }; for (const x of kids) for (let i = 0; i < n; i++) { o.k[i] += x.k[i]; o.a[i] += x.a[i]; } return o; };
   // 넓이가 값에 비례하는 네모 나누기(squarified treemap). list는 [{v}]이고 큰 것부터 줄수록 정사각형에 가깝다. 돌려주는 값은 같은 차례의 [x, y, w, h]
   function tiles(list, x, y, w, h) {
@@ -36,6 +38,6 @@ const Flow = (() => {
     }
     return out;
   }
-  return { windows, change, mean, buckets, index, total, tiles, sum, shift };
+  return { windows, change, mean, buckets, index, past, total, tiles, sum, shift };
 })();
 if (typeof module !== "undefined") module.exports = Flow;

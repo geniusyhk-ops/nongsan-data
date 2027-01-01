@@ -47,13 +47,15 @@ function basisLine() {
 // 폰에서는 메뉴와 분류가 한 줄이다. 고른 것이 보이게 가운데로 민다
 const mid = (sel) => { const m = $(sel), c = m?.querySelector("[aria-current]"); if (c) m.scrollLeft = c.offsetLeft - m.offsetLeft - (m.clientWidth - c.offsetWidth) / 2; };
 function drawMenu() {
-  const now = { item: "list", market: "markets", rank: "stats", compare: "stats", flow: "home" }[S?.view] || S?.view, F = mem.favs.length, age = Math.round((Date.parse(today()) - Date.parse(home.day)) / 864e5);
-  $("#menu").innerHTML = [["home", "시장 현황", "./"], ["list", "전체 시세", "?view=list"], ["markets", "시장별 시세", "?view=markets"], ["stats", "시세 분석", "?view=stats"], ["fav", `관심 품목${F ? ` ${F}` : ""}`, "?view=fav"]].map(([k, t, u]) => goA(u, t, "", k === now ? 'aria-current="page"' : "")).join("");
+  const now = { item: "list", market: "markets", rank: "stats", compare: "stats", retail: "stats", flow: "home" }[S?.view] || S?.view, F = mem.favs.length, age = Math.round((Date.parse(today()) - Date.parse(home.day)) / 864e5);
+  $("#menu").innerHTML = [["home", "시장 현황", "./"], ["list", "전체 시세", "?view=list"], ["markets", "시장별 시세", "?view=markets"], ["stats", "시세 분석", "?view=stats"], ["direct", "직거래 가격", "?view=direct"], ["fav", `관심 품목${F ? ` ${F}` : ""}`, "?view=fav"]].map(([k, t, u]) => goA(u, t, "", k === now ? 'aria-current="page"' : "")).join("");
+  // 폰의 시장 현황은 세부 메뉴를 숨긴다. 거기서 '농산물 시세'를 누르면 메뉴가 있는 전체 시세로 간다
+  if (typeof matchMedia === "function") { const g = $(".gnav a"), u = S?.view === "home" && matchMedia("(max-width: 640px)").matches ? "?view=list" : "./"; g.href = nice(u); g.dataset.go = u; }
   $("#fresh").innerHTML = `<b>${md(home.day)} 거래 기준</b> · ${age > 0 ? `${age}일 전` : "오늘"}<br><span class="upd">${((t) => `${md(t.slice(0, 10))} ${t.slice(11)}`)(LIVE(home.day)?.at || ix.built)} 갱신</span> · ${dayState(home.day)[1]}`;
 }
 
 // 시세 분석 메뉴 안의 세 화면
-const subTabs = (at) => `<p class="subtabs">${[["stats", "특징 분석", "?view=stats"], ["rank", "시세 순위", "?view=rank"], ["compare", "품목 비교", "?view=compare"]].map(([k, t, u]) => goA(u, t, "", k === at ? 'aria-current="true"' : "")).join("")}</p>`;
+const subTabs = (at) => `<p class="subtabs">${[["stats", "특징 분석", "?view=stats"], ["rank", "시세 순위", "?view=rank"], ["compare", "품목 비교", "?view=compare"], ["retail", "소매가격", "?view=retail"]].map(([k, t, u]) => goA(u, t, "", k === at ? 'aria-current="true"' : "")).join("")}</p>`;
 // ── 품목 표. 농산물 시세와 랭킹이 함께 쓴다 ──
 const dash = (why) => `<span class="sub" title="${esc(why || "")}">—</span>`, cmpCell = (v, x) => (v.skip || x == null ? dash(v.skip || "비교 불가") : arrow(x)), avgOf7 = (v) => (v.trend?.avg && !v.trend.avg.skip ? v.trend.avg.pct : null);
 // 열: [이름, 숫자인가, 그리기, 정렬 값]
@@ -194,6 +196,6 @@ function drawRel() {
   $("#rel").innerHTML = `<h2>관련 시세</h2><div class="rel">${box(`${esc(it.name)} 품종별`, [...(v ? [link({}, `${esc(it.name)} 전체`)] : []), ...V.map(([k, o]) => link({ variety: [k] }, esc(o.name))), ...Vm.map((k) => link({ variety: [k] }, esc(it.vars[k] || k)))])}${box(`시장별 ${full}`, [...mk.map(([m, o]) => [m, o.name]), ...mm.map((m) => [m, ix.market_names[m]])].map(([m, t]) => link({ ...keep, market: [m] }, `${esc(t)} ${full}`)))}${S.focus ? box(`${full} 더 살펴보기`, [link(keep, "시장별 비교", { by: "market" }), link(keep, "같은 규격끼리 비교", { mode: "same" }), link(keep, "등급별 가격", { tab: "spec", dim: "grade" }), link(keep, "가격분포", { tab: "dist" }), link(keep, "상세 거래내역", { by: "full" })]) : ""}${box(`${esc(it.cat)} 다른 품목`, near.map(([k, x]) => itemLink(k, esc(x.name))))}</div>`;
 }
 Object.assign(ACT, {
-  statmore: (k) => { statOpen.has(k) ? statOpen.delete(k) : statOpen.add(k); const y = scrollY; drawStats(); scrollTo(0, y); }, listcsv: listCSV,
-  lsort: (k) => go({ sort: k, dir: S.sort === k ? -S.dir : COL[k][1] ? -1 : 1 }, "replace").then(() => $(`#ltable [data-x=${k}]`)?.focus({ preventScroll: true })), longspan: (n) => { span6 = +n; drawLong(); }, longgo: (n) => { span6 = +n; drawLong(); $("#long").scrollIntoView({ block: "start" }); }, longagain: drawLong, longcsv: longCSV, again: drawPage, reload: () => location.reload(),
+  statmore: (k) => { statOpen.has(k) ? statOpen.delete(k) : statOpen.add(k); const y = scrollY; drawStats(); scrollTo(0, y); }, listcsv: listCSV, rtcsv: () => retailCSV(),
+  lsort: (k) => go({ sort: k, dir: S.sort === k ? -S.dir : COL[k][1] ? -1 : 1 }, "replace").then(() => $(`#ltable [data-x=${k}]`)?.focus({ preventScroll: true })), longspan: (n) => { span6 = +n; drawLong(); }, longgo: (n) => { span6 = +n; drawLong(); $("#long").scrollIntoView({ block: "start" }); }, longagain: drawLong, longcsv: longCSV, again: drawPage, rtside: (k) => go({ side: k }, "replace").then(() => $(`#retail [data-x=${k}]`)?.focus({ preventScroll: true })), rtsort: (k) => { rtSort.d = rtSort.k === k ? -rtSort.d : 1; rtSort.k = k; drawRetail().then(() => $(`#rtt [data-x=${k}]`)?.focus({ preventScroll: true })); }, reload: () => location.reload(),
 });

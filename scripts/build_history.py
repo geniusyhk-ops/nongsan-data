@@ -33,15 +33,39 @@ def stamp(root, ix):
             if p.parent.name in ix.get(k, {}): ix[k][p.parent.name].setdefault("h", {})[p.stem] = st.sha(p.read_bytes())[:10]
     return ix
 
+BASE, FARM = ("2025-07-01", "2026-06-30"), ("fruit", "veg", "mush", "grain")
+def index(by, groups):
+    """시세밭 지수. by = {품목: {날짜: [kg, 금액]}}, groups = {품목: 분류}. {"base": 기준 기간, "days": [날짜], "v": {all·분류: [값 또는 None]}}. 기준 기간을 덮지 못하면 None
+    그날 가격으로 산 장바구니 값 ÷ 기준 기간 평균 가격으로 산 같은 장바구니 값 × 100. 장바구니는 기준 기간의 같은 철(달력 날짜 앞뒤 15일)에 거래된 물량이라, 그날 어떤 품목이 많이 나왔는지는 지수를 움직이지 않는다
+    거래금액이 기준 기간 하루 중앙값의 절반이 안 되는 날(휴장·명절)은 값을 내지 않고, 그 가격을 쓰지도 않는다. 그날 거래가 없는 품목은 14일 안의 마지막 가격을 쓴다"""
+    import datetime, statistics; day = datetime.date.fromisoformat; slot = lambda d: (day("2025" + ("-02-28" if d[4:] == "-02-29" else d[4:])) - day("2025-01-01")).days
+    days = sorted({d for v in by.values() for d in v}); inside = [d for d in days if BASE[0] <= d <= BASE[1]]
+    if len(inside) < 200 or (day(inside[0]) - day(BASE[0])).days > 7 or (day(BASE[1]) - day(inside[-1])).days > 7: return None
+    base, basket = {}, {}
+    for i, v in by.items():
+        w = [(d, *v[d]) for d in v if BASE[0] <= d <= BASE[1] and v[d][0] > 0]
+        if groups[i] not in FARM or len(w) < 20: continue
+        base[i] = sum(x[2] for x in w) / sum(x[1] for x in w); kg = [0.0] * 365
+        for d, k, _ in w: kg[slot(d)] += k
+        basket[i] = [sum(kg[(c + j) % 365] for j in range(-15, 16)) for c in range(365)]
+    total = {d: sum(by[i][d][1] for i in base if d in by[i]) for d in days}; least = statistics.median(total[d] for d in inside) / 2; last, out = {}, {g: [] for g in ("all", *FARM)}
+    for d in days:
+        if total[d] < least: [x.append(None) for x in out.values()]; continue
+        for i in base:
+            if by[i].get(d, [0])[0] > 0: last[i] = (day(d), by[i][d][1] / by[i][d][0])
+        c, ok = slot(d), [i for i in last if (day(d) - last[i][0]).days <= 14]
+        for g, x in out.items(): L = [i for i in ok if g in ("all", groups[i])]; z = sum(basket[i][c] * base[i] for i in L); x.append(round(sum(basket[i][c] * last[i][1] for i in L) / z * 100, 1) if z else None)
+    return {"base": BASE, "days": days, "v": out}
+
 def flow(root, ix, n=400):
-    """시장 흐름 화면(next/flow.js)이 읽는 한 파일: 최근 n거래일의 품목별 하루 합계. {days: [날짜], items: {품목: {g 분류, k [kg], a [금액]}}}. h/와 같은 기준이고 거래가 없는 날은 0"""
+    """시장 흐름 화면(next/flow.js)이 읽는 한 파일: 최근 n거래일의 품목별 하루 합계. {days: [날짜], items: {품목: {g 분류, k [kg], a [금액]}}, x: 시세밭 지수(days와 같은 차례)}. h/와 같은 기준이고 거래가 없는 날은 0"""
     import build_home; by = {}
     for p in (root / "h").glob("*/*.json"):
         i = p.parent.name
         if i in ix["items"] or i in ix.get("past", {}):
             for d, m in st.read_json(p).items(): v = [x for y in m.values() for x in y.values()]; by.setdefault(i, {})[d] = [sum(x[0] for x in v), sum(x[1] for x in v)]
-    days = sorted({d for v in by.values() for d in v})[-n:]; kg = lambda x: round(x) if x >= 100 else round(x, 1)
-    return {"days": days, "items": {i: {"g": build_home.group_of(i), "k": [kg(v[d][0]) if d in v else 0 for d in days], "a": [v[d][1] if d in v else 0 for d in days]} for i, v in sorted(by.items()) if any(d in v for d in days)}}
+    days = sorted({d for v in by.values() for d in v})[-n:]; kg = lambda x: round(x) if x >= 100 else round(x, 1); x = index(by, {i: build_home.group_of(i) for i in by})
+    return {"days": days, **({"x": {"base": x["base"], "v": {g: v[-n:] for g, v in x["v"].items()}}} if x else {}), "items": {i: {"g": build_home.group_of(i), "k": [kg(v[d][0]) if d in v else 0 for d in days], "a": [v[d][1] if d in v else 0 for d in days]} for i, v in sorted(by.items()) if any(d in v for d in days)}}
 
 def main(folder):
     import build_public as bp

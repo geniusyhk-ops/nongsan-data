@@ -13,7 +13,7 @@
 
 비공개 저장소: raw/origin/YYYY/MM/DD/<시장>.<sha 12자>.jsonl.gz  내용이 이름이라 정정돼도 앞 판이 남는다
               history/ quarantine/  정정 이력과 격리본.   state/<때>.tar.gz  상태 파일과 화면 자료 한 묶음.   state/current.json  지금 쓰는 묶음
-공개 저장소:   d/<품목>/<날짜>.<판>.json  s/<판>/<품목>.json  releases/<판>/{index,home,codes,flow}.json   한 번 쓰면 바뀌지 않는다.   current.json  지금 보여 줄 판
+공개 저장소:   d/<품목>/<날짜>.<판>.json  s/<판>/<품목>.json  releases/<판>/{index,home,codes,flow,retail}.json   한 번 쓰면 바뀌지 않는다.   current.json  지금 보여 줄 판
 어디서 끊겨도 current.json을 바꾸기 전이면 앞선 정상 판이 그대로 쓰인다."""
 import datetime, gzip, io, json, os, sys, tarfile, tempfile, urllib.request, uuid
 from pathlib import Path
@@ -109,7 +109,7 @@ def release():
     old = st.read_json(bp.OUT / "old.json")
     if old: ix["old"] = old["v"]; ix["past"] = {i: v for i, v in old.get("items", {}).items() if i not in ix["items"]}          # 지난 날짜 상세(o/<판>/)와 요즘 거래가 없는 품목(이름과 마지막 거래일만). cloud.py history가 올린다
     import build_history as bh; bh.stamp(bp.OUT, ix); files.update({f"h/{i}/{y}.{x}.json": (bp.OUT / "h" / i / f"{y}.json").read_bytes() for i, y, x in longs(ix)})          # 긴 흐름. 해마다 한 파일이라 지난해 것은 다시 올리지 않는다
-    body = {"index.json": js(ix), "home.json": js(home), "codes.json": js(codes), "flow.json": js(bh.flow(bp.OUT, ix))}; rid = ix["built"].replace("-", "").replace(":", "") + "-" + st.sha(b"".join(body.values()))[:8]
+    body = {"index.json": js(ix), "home.json": js(home), "codes.json": js(codes), "flow.json": js(bh.flow(bp.OUT, ix)), **({"retail.json": x.read_bytes()} if (x := bp.OUT / "retail.json").exists() else {})}; rid = ix["built"].replace("-", "").replace(":", "") + "-" + st.sha(b"".join(body.values()))[:8]
     return rid, {**files, **{f"releases/{rid}/{k}": x for k, x in body.items()}}, {"release": rid, "built": ix["built"], "day": home["day"]}
 
 def outside(cur, base):
@@ -179,7 +179,7 @@ def run(argv):
         st.FETCH = lazy; import daily_origin
         since = (st.now().date() - datetime.timedelta(25)).isoformat(); r2.many(lambda x: fetch_raw(b, *x), [x for x in raws() if x[1] >= since and not st.raw_path(*x[:3]).exists()])
         if "--days" not in argv: argv = ["--days", str(max(RECHECK, daily_origin.span(st.now().date()))), *argv]
-        try: code = daily_origin.main(["--partial", *argv])
+        try: code = daily_origin.main(["--partial", *argv]); import retail; note["소매가격"] = retail.update()
         finally: note["올린 원본"], note["상태 바이트"] = push(b)      # 일부만 받았어도 받은 것은 남긴다
         # 화면 자료를 새로 만들지 못한 날에는 daily_origin이 앞선 것을 그대로 둔다. 그때는 판이 같아 아무것도 바뀌지 않는다
         note["공개"] = publish(p); cur = read(p, "current.json")

@@ -73,13 +73,14 @@ function nation() {
 }
 const picked = () => S.cond.variety || [], pickedName = () => picked().map((v) => nameOf("variety", v)).join("·"), sameChg = (c) => (c?.same && c.same.cover >= COVER ? c.same.pct : null);
 function drawNation() {
-  N = nation(); const n = esc(M.item.name); if (!N?.day) { put("#nat", `<div class="nhead"><h2>${n} 전국 거래 현황 <span>전체 품종</span></h2></div><p class="nfoot">${N && !N.a ? prevNone(N.last) : N ? `${span(N.a, N.b)}에는 ${tradeText(N.c)} 거래 자료가 없습니다. 0원을 의미하지 않습니다.` : `확보한 기간에 ${tradeText(S.cond)} 거래 자료가 없습니다.`}</p>`); for (const x of ["#natc", "#kinds"]) put(x, ""); return; }
+  N = nation(); const n = esc(M.item.name); if (!N?.day) { put("#nat", `<div class="nhead"><h2>${n} 전국 거래 현황 <span>전체 품종</span></h2></div><p class="nfoot">${N && !N.a ? prevNone(N.last) : N ? `${span(N.a, N.b)}에는 ${deals(N.c)} 자료가 없습니다. 0원을 의미하지 않습니다.` : `확보한 기간에 ${deals(S.cond)} 자료가 없습니다.`}</p>`); for (const x of ["#steps", "#natc", "#kinds"]) put(x, ""); return; }
   const s = N.stat, c = N.chg, W = s.kg > 0, no = N.one ? "직전 거래일 자료 없음" : `${N.days.length}거래일 합계`, sm = sameChg(c), id = (k) => `${S.item}|${tradeText(N.c)}|${k}`, noKg = s.noKg && s.trades ? s.noKg : 0, wait = N.one && early(N.day), chg = (x) => (!c ? no : wait ? later : tone(x));
-  const box = put("#nat", `<div class="nhead"><h2>${n} 전국 거래 현황 <span>전체 품종</span></h2><p>${N.one ? `${N.day} (${dow(N.day)}) ${tradeText(N.c)} 거래 기준${LIVE(N.day) ? ` · <b class="livet">${liveText(N.day)}</b>` : ""}${N.prev ? `<br>직전 거래일 ${md(N.prev)} 대비` : ""}` : `${span(N.a, N.b)} ${tradeText(N.c)}<br>${N.days.length}거래일 합계`}</p></div>
+  const box = put("#nat", `<div class="nhead"><h2>${n} 전국 거래 현황 <span>전체 품종</span></h2><p>${N.one ? `${N.day} (${dow(N.day)}) ${deals(N.c)} 기준${LIVE(N.day) ? ` · <b class="livet">${liveText(N.day)}</b>` : ""}${N.prev ? `<br>직전 거래일 ${md(N.prev)} 대비` : ""}` : `${span(N.a, N.b)} ${tradeText(N.c)}<br>${N.days.length}거래일 합계`}</p></div>
   <dl class="kpis">${kpi(N.c.trade?.[0] === "경매" ? "전국 평균 경락가격" : "전국 평균 가격", s.perKg == null ? '<b class="fig none">kg 환산 불가</b>' : figure(id("p"), Math.round(s.perKg), 0, "원/kg"), c ? tone(c.price) : no, c && c.same ? (sm == null ? `같은 규격 비교 불가 (비교 물량 ${(c.same.cover * 100).toFixed(0)}%)` : `같은 규격끼리 ${tone(sm)} · 비교 물량 ${(c.same.cover * 100).toFixed(0)}%`) : "")}${kpi("전국 거래량", W ? weight(id("k"), s.kg) : figure(id("q"), s.qty, 0, "단위"), chg(W ? c?.kg : c?.qty))}${kpi("전국 거래대금", money(id("a"), s.amount), chg(c?.amount))}${kpi("거래 건수", figure(id("n"), s.trades, 0, "건"), chg(c?.trades))}</dl>
   <p class="nfoot">거래 품종 ${N.kinds}개 · 시장 ${N.markets}곳 · 법인 ${N.corps}곳${wait ? " · 거래량·거래대금 증감은 11시 이후 표시" : c ? ` · 거래량·거래대금·건수 증감은 두 거래일 모두 거래한 법인 ${c.both}곳끼리 비교` : ""}${noKg ? ` · kg 환산이 불가능한 ${n0(noKg)}건은 평균과 거래량에서 제외` : ""}${s.trades < 10 ? ` · <b>표본 부족 ${s.trades}건</b>` : ""}</p>`); if (box) countUp(box);
-  drawNatChart(); drawKinds();
+  drawSteps(); drawNatChart(); drawKinds();
 }
+const deals = (c) => tradeText(c).replace(/ 거래$/, "") + " 거래";          // '전체 거래 거래'가 되지 않게
 const NATMODE = { pv: "가격·거래량", amt: "거래대금", chg: "가격변동률", kinds: "품종별 비교" };
 function drawNatChart() {
   if (!N?.day) return; const many = N.kinds > 1, mode = nat.mode === "kinds" && !many ? "pv" : nat.mode, have = (Date.parse(M.newest) - Date.parse(block(M.newest)[0])) / 864e5 + 1;

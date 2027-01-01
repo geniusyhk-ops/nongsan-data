@@ -26,7 +26,8 @@ class Cloud(unittest.TestCase):
         def fetch(source, day, market, page, size, selectable=None):
             if e := self.bad.get((day, market)) or self.bad.get(market): raise e
             r = self.src.get(day, []) if market == MK else []; return len(r), [dict(x) for x in r]
-        for x in (mock.patch.dict(os.environ, self.f.env()), mock.patch.object(st, "now", lambda: self.now), mock.patch.object(cloud, "SALE", sale), mock.patch.object(bp, "SINCE", DAYS[0]), mock.patch.object(bp, "ALSO", ()), mock.patch.object(r2.Bucket.__init__, "__defaults__", (None, None, None, 2, lambda s: None)),
+        import retail; self.ask = mock.Mock(side_effect=st.ApiError("시험")); self.rows = {"rows": [{"id": "08-04-13"}] * 20}
+        for x in (mock.patch.object(retail, "fetch", self.ask), mock.patch.object(retail, "build", lambda *a: self.rows), mock.patch.dict(os.environ, self.f.env()), mock.patch.object(st, "now", lambda: self.now), mock.patch.object(cloud, "SALE", sale), mock.patch.object(bp, "SINCE", DAYS[0]), mock.patch.object(bp, "ALSO", ()), mock.patch.object(r2.Bucket.__init__, "__defaults__", (None, None, None, 2, lambda s: None)),
                   mock.patch.object(co.run, "__defaults__", (fetch, lambda s: None)), mock.patch.object(co.shutil, "disk_usage", lambda p: mock.Mock(free=1e12)), mock.patch.object(daily_origin.compare_sources, "main"), mock.patch.object(daily_origin.backup, "folder", return_value=None)): x.start(); self.addCleanup(x.stop)
         for i, d in enumerate(DAYS): self.put(d, 40000 + 1000 * i)
         self.fresh(); self.day(["--from", DAYS[0], "--to", DAYS[-1]]); self.assertEqual(self.quiet(cloud.seed), 0)
@@ -113,6 +114,10 @@ class Cloud(unittest.TestCase):
         self.later(); self.put("2023-05-09", 50000); real = self.f.fail; self.f.fail = lambda m, k: 404 if m == "GET" and k.startswith("public/releases/") and k.endswith("home.json") else real(m, k); self.assertNotEqual(self.go(), 0); self.assertIn("새 판을 공개하지 않음", self.said); self.assertEqual(self.cur(), self.first)
     def test_older_data_never_replaces_newer(self):
         self.f.data["public/current.json"] = json.dumps({**self.first, "release": "x", "day": "2023-06-01"}).encode(); self.later(); self.assertNotEqual(self.go(), 0); self.assertIn("오래된 자료", self.said); self.assertEqual(self.cur()["day"], "2023-06-01")
+    def test_retail_prices_are_published_and_kept_when_the_source_fails(self):
+        K = lambda: f"public/releases/{self.cur()['release']}/retail.json"; self.assertNotIn(K(), self.f.data, "처음부터 못 받으면 파일 없이 공개한다")
+        self.later(); self.put("2023-05-09", 50000); self.ask.side_effect = None; self.assertEqual(self.go(), 0); self.assertEqual(self.obj(K()), self.rows)
+        self.later(); self.put("2023-05-10", 51000); self.ask.side_effect = st.ApiError("시험"); self.assertEqual(self.go(), 0); self.assertEqual(self.cur()["day"], "2023-05-10"); self.assertEqual(self.obj(K()), self.rows); self.assertIn("앞선 값 유지", self.said)
     def test_rollback_and_releases(self):
         self.later(); self.put("2023-05-09", 50000); self.go(); new = self.cur()["release"]; b = cloud.public(); self.assertEqual(cloud.rollback(b), self.first["release"]); self.assertEqual((self.cur()["day"], self.cur()["rolled_back_from"]), (DAYS[7], new)); self.assertEqual(cloud.rollback(b, new), new); self.assertRaises(ValueError, cloud.rollback, b, "없는판")
     def test_old_versions_are_pruned_only_when_unused(self):

@@ -484,6 +484,24 @@ class Home(unittest.TestCase):
             put("08-04", 2025, {"2025-12-31": {"110001": {"13": [100, 5000], "06": [50.26, 3000]}, "220001": {"13": [10, 700]}}}); put("08-04", 2026, {"2026-01-02": {"110001": {"13": [1.26, 90]}}}); put("12-01", 2026, {"2026-01-02": {"110001": {"01": [7, 70]}}}); put("99-99", 2026, {"2026-01-02": {"1": {"1": [1, 1]}}})
             ix = {"items": {"08-04": {}}, "past": {"12-01": {}}}; f = bhi.flow(r, ix); self.assertEqual(f["days"], ["2025-12-31", "2026-01-02"]); self.assertEqual(f["items"], {"08-04": {"g": "fruit", "k": [160, 1.3], "a": [8700, 90]}, "12-01": {"g": "veg", "k": [0, 7], "a": [0, 70]}})
             self.assertEqual(bhi.flow(r, ix, 1)["days"], ["2026-01-02"])
+    def test_index(self):
+        """시세밭 지수는 그날 무엇이 많이 나왔는지가 아니라 가격만 따라간다"""
+        import build_history as bhi
+        day = [(datetime.date(2025, 7, 1) + datetime.timedelta(i)).isoformat() for i in range(400)]; G = {"06-01": "fruit", "10-05": "veg", "61-31": "sea"}; by = {"06-01": {d: [100, 1000] for d in day}, "10-05": {d: [10, 1000] for d in day}, "61-31": {d: [1, 9e9] for d in day}}
+        x = bhi.index(by, G); self.assertEqual({v for g in ("all", "fruit", "veg") for v in x["v"][g]}, {100.0}); self.assertEqual(set(x["v"]["mush"]), {None}); self.assertEqual(x["days"], day)
+        by["06-01"][day[-1]] = [20, 200]; by["10-05"][day[-1]] = [90, 9000]; self.assertEqual(bhi.index(by, G)["v"]["all"][-1], 100.0, "비싼 품목이 많이 나와도 그대로")
+        by["10-05"][day[-1]] = [10, 2000]; x = bhi.index(by, G)["v"]; self.assertEqual((x["all"][-1], x["veg"][-1], x["fruit"][-1]), (150.0, 200.0, 100.0))
+        by["06-01"][day[-1]] = [1, 90]; by["10-05"][day[-1]] = [1, 500]; self.assertIsNone(bhi.index(by, G)["v"]["all"][-1], "거래가 적은 날"); self.assertIsNone(bhi.index({i: {d: v for d, v in x.items() if d > "2025-09"} for i, x in by.items()}, G), "기준 기간이 모자람")
+    def test_retail(self):
+        import retail; R = lambda se, nm, vr, sz, u, p, d="20261231", g="상품": {"se_nm": se, "item_nm": nm, "vrty_nm": vr, "grd_nm": g, "unit_sz": sz, "unit": u, "exmn_dd_prc": p, "exmn_ymd": d}
+        rows = [{**R("소매", "딸기", "설향", "500", "g", "13145"), "mm1_bfr_prc": "14953", "yy1_bfr_prc": None}, R("중도매", "딸기", "설향", "2", "kg", "44060"), R("중도매", "딸기", "설향", "2", "kg", "30000", g="중품"), R("소매", "배추", "월동", "1", "포기", "3325"), R("소매", "배추", "가을", "1", "포기", "9", "20261229"), R("중도매", "배추", "월동", "10", "kg(그물망 3포기)", "6350"), R("소매", "무", "봄", "1", "개", "2175", "20260804"), R("소매", "양파", "양파", "1", "kg", "")]
+        with tempfile.TemporaryDirectory() as t:
+            r = Path(t); [st.write_json(r / "h" / i / "2026.json", {"2026-12-30": {"1": v}, "2026-12-31": {"1": v}}) for i, v in (("08-04", {"13": [10, 170000], "31": [10, 1]}), ("10-01", {"04": [100, 40000], "08": [1, 9999]}), ("11-01", {"01": [1, 1]}), ("12-01", {"01": [1, 1]}))]
+            o = {x["id"]: x for x in retail.build(rows, r, datetime.date(2027, 1, 1))["rows"]}; self.assertEqual(sorted(o), ["08-04-13", "10-01-00"]); a, b = o["08-04-13"], o["10-01-00"]
+            self.assertEqual((a["ret"]["p"], a["ret"]["u"], a["who"]["p"], a["box"], a["auc"]["p"], a["auc"]["n"]), (26290.0, "kg", 22030.0, 2.0, 17000.0, 2)); self.assertEqual((a["ret"]["m"], "y" in a["ret"]), (29906.0, False)); self.assertEqual((b["ret"], b["who"]["p"], b["who"]["u"], b["auc"]["p"]), ({"p": 3325.0, "u": "포기", "d": "2026-12-31"}, 635.0, "kg", 400.0))
+            (r / "retail.json").write_text("앞선 값", encoding="utf-8")
+            for bad in (mock.Mock(side_effect=st.ApiError("x")), mock.Mock(return_value=rows)):
+                with mock.patch.object(retail, "fetch", bad): self.assertIn("앞선 값 유지", retail.update(r)); self.assertEqual((r / "retail.json").read_text(encoding="utf-8"), "앞선 값")
     def test_nothing_to_compare(self): self.assertIsNone(bh.compare({}, {self.K("대"): [1, 1, 1]})["same"])
 
 

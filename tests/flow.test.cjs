@@ -14,6 +14,14 @@ test("가격 지수는 구성이 바뀌어도 값이 그대로면 100이다", ()
   const B = [{ at: [0] }, { at: [1] }], same = F.index([{ k: [10, 1], a: [10000, 1000] }, { k: [1, 50], a: [10, 500] }], B); near(same[0], 100); near(same[1], 100);
   const up = F.index([{ k: [10, 10], a: [100, 300] }], B); near(up[0], 50); near(up[1], 150); A.equal(F.index([{ k: [0, 1], a: [0, 5] }], B)[0], null);
 });
+test("시세밭 지수는 값이 있는 앞선 날과 견주고, 너무 벌어지면 견주지 않는다", () => {
+  const d = ["2026-12-14", "2026-12-21", "2026-12-22", "2026-12-23"], v = [80, 100, null, 110]; near(F.past(d, v, 3, 0), 10); near(F.past(d, v, 3, 7), 37.5); A.equal(F.past(d, v, 3, 364), null); A.equal(F.past(d, v, 0, 0), null);
+});
+test("직거래 가격: 최소 가격으로 팔면 공판장에 낼 때와 같은 금액이 남는다", () => {
+  const { directCalc: D } = require("../next/direct.js"), x = { kg: 2, count: null, auc: { p: 17000 }, who: { p: 22000, u: "kg" }, ret: { p: 26000, u: "kg" }, own: null, fee: 7, haul: 1500, pack: 1200, ship: 4000, pct: 6, price: null }; let r = D(x);
+  near(r.net, 30120, 1e-6); A.deepEqual([r.gross, r.least, r.who, r.ret, r.price, r.missing], [34000, 37600, 44000, 52000, 44800, []]); near(r.left, 44800 * 0.94 - 5200); near(r.gain, r.left - 30120); r = D({ ...x, price: r.least }); A.ok(r.gain >= 0 && r.gain < 100);
+  r = D({ ...x, ret: { p: 1700, u: "개" }, fee: null }); A.equal(r.ret, null); A.equal(r.price, r.least); A.deepEqual(r.missing, ["fee"]); A.equal(D({ ...x, ret: { p: 1700, u: "개" }, count: 10 }).ret, 17000); A.equal(D({ ...x, own: 20000 }).gross, 20000);
+});
 test("주 묶음은 월요일부터", () => { const B = F.buckets(days, "2026-12-15", true); A.deepEqual(B.map((b) => [b.key, b.from, b.to, b.at.length]), [["2026-12-14", "2026-12-15", "2026-12-19", 5], ["2026-12-21", "2026-12-21", "2026-12-26", 6], ["2026-12-28", "2026-12-28", "2026-12-28", 1]]); });
 test("네모의 넓이는 값에 비례하고 상자를 빈틈없이 채운다", () => {
   const v = [50, 20, 12, 8, 5, 3, 1, 1], R = F.tiles(v.map((x) => ({ v: x })), 0, 0, 400, 300); A.equal(R.length, v.length); R.forEach(([x, y, w, h], i) => { near(w * h, (v[i] / 100) * 120000, 1e-6); A.ok(x >= -1e-9 && y >= -1e-9 && x + w <= 400.001 && y + h <= 300.001); });
