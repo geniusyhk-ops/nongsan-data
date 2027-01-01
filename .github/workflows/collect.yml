@@ -38,7 +38,7 @@ jobs:
           APPROVE: ${{ inputs.approve }}
           REASON: ${{ inputs.reason }}
         run: |
-          if [ -n "$APPROVE" ]; then python3 scripts/collect.py --approve "$APPROVE" "$REASON"; else python3 scripts/collect.py $DATES; fi
+          if [ -n "$APPROVE" ]; then python3 scripts/collect.py --approve "$APPROVE" "$REASON"; else timeout 225m python3 -u scripts/collect.py $DATES; fi      # 제한(240분) 전에 스스로 멈춰야 아래에서 그때까지 받은 날을 저장한다(2027-01-01 네 시간치를 잃음)
       - name: 결과 저장
         if: always()                 # 하루만 성공해도 그 결과는 남긴다
         run: |

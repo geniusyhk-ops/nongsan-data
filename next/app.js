@@ -51,12 +51,12 @@ async function go(change, how = "push") {
 const setCond = (k, v) => { const c = { ...S.cond }; if (v?.length) c[k] = v; else delete c[k]; if (k === "market") delete c.corp; if (k === "sido") delete c.area; return go({ cond: c }); };
 
 // ── 자료 ──
-// 같은 파일은 한 번만 받고, 한꺼번에 LIMIT개까지만 받는다. 기다리던 화면이 모두 떠난 요청은 멈춘다
+// 같은 파일은 한 번만 받고, 한꺼번에 LIMIT개까지만 받는다. 기다리던 화면이 모두 떠난 요청은 멈춘다. 30초 동안 답이 없으면 실패로 알려 '불러오는 중'에 머물지 않는다
 const LIMIT = 8, flying = new Map(), line = []; let busy = 0;
 const pump = () => { while (busy < LIMIT && line.length) { const e = line.shift(); if (e.ctl.signal.aborted) continue; busy++; e.run().finally(() => { busy--; pump(); }); } };
 function want(item, d, signal) {
   const k = item + "/" + d; let e = flying.get(k);
-  if (!e) { e = { n: 0, ctl: new AbortController() }; const done = () => flying.get(k) === e && flying.delete(k); e.p = new Promise((ok, no) => { e.run = async () => { try { const r = await fetch(Source.day(ix, item, d), { signal: e.ctl.signal }); if (!r.ok) throw Error(d); tables.set(k, { ...Calc.decode(await r.json(), d, ix.market_names), live: !!LIVE(d) }); ok(); } catch (x) { no(x); } finally { done(); } }; e.drop = () => { e.ctl.abort(); done(); }; }); e.p.catch(() => {}); flying.set(k, e); line.push(e); }
+  if (!e) { e = { n: 0, ctl: new AbortController() }; const done = () => flying.get(k) === e && flying.delete(k); e.p = new Promise((ok, no) => { e.run = async () => { const late = setTimeout(() => { no(Error(d + " 응답 없음")); e.ctl.abort(); }, 30000); try { const r = await fetch(Source.day(ix, item, d), { signal: e.ctl.signal }); if (!r.ok) throw Error(d); tables.set(k, { ...Calc.decode(await r.json(), d, ix.market_names), live: !!LIVE(d) }); ok(); } catch (x) { no(x); } finally { clearTimeout(late); done(); } }; e.drop = () => { e.ctl.abort(); done(); }; }); e.p.catch(() => {}); flying.set(k, e); line.push(e); }
   e.n++; signal?.addEventListener("abort", () => --e.n || e.drop(), { once: true }); return e.p;
 }
 async function load(item, days, signal) {

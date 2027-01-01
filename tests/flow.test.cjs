@@ -19,4 +19,5 @@ test("네모의 넓이는 값에 비례하고 상자를 빈틈없이 채운다",
   const v = [50, 20, 12, 8, 5, 3, 1, 1], R = F.tiles(v.map((x) => ({ v: x })), 0, 0, 400, 300); A.equal(R.length, v.length); R.forEach(([x, y, w, h], i) => { near(w * h, (v[i] / 100) * 120000, 1e-6); A.ok(x >= -1e-9 && y >= -1e-9 && x + w <= 400.001 && y + h <= 300.001); });
   for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) { const [a, b, c, d] = R[i], [e, f, g, h] = R[j]; A.ok(a + c <= e + 1e-6 || e + g <= a + 1e-6 || b + d <= f + 1e-6 || f + h <= b + 1e-6, "겹침"); }
 });
+test("묶음 칸이 맨 뒤에 커도 넓이는 맞다", () => { const v = [20, 12, 8, 5, 55]; F.tiles(v.map((x) => ({ v: x })), 0, 0, 340, 400).forEach(([, , w, h], i) => near(w * h, (v[i] / 100) * 136000, 1e-6)); });
 test("합계", () => A.deepEqual(F.total([{ k: [1, 2], a: [3, 4] }, { k: [5, 0], a: [1, 0] }], 2, "x", "합"), { key: "x", name: "합", k: [6, 2], a: [4, 4] }));

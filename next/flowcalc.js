@@ -26,9 +26,9 @@ const Flow = (() => {
     return B.map((b) => { let a = 0, z = 0; kids.forEach((x, i) => { if (base[i]) { a += sum(x.a, b.at); z += sum(x.k, b.at) * base[i]; } }); return z > 0 ? (a / z) * 100 : null; });
   }
   const total = (kids, n, key = "", name = "") => { const o = { key, name, k: Array(n).fill(0), a: Array(n).fill(0) }; for (const x of kids) for (let i = 0; i < n; i++) { o.k[i] += x.k[i]; o.a[i] += x.a[i]; } return o; };
-  // 넓이가 값에 비례하는 네모 나누기(squarified treemap). list는 큰 것부터 [{v}], 돌려주는 값은 같은 차례의 [x, y, w, h]
+  // 넓이가 값에 비례하는 네모 나누기(squarified treemap). list는 [{v}]이고 큰 것부터 줄수록 정사각형에 가깝다. 돌려주는 값은 같은 차례의 [x, y, w, h]
   function tiles(list, x, y, w, h) {
-    const out = [], scale = (w * h) / list.reduce((s, o) => s + o.v, 0), A = list.map((o) => o.v * scale), worst = (row, side) => { const s = row.reduce((p, q) => p + q, 0); return Math.max((side * side * row[0]) / (s * s), (s * s) / (side * side * row.at(-1))); };
+    const out = [], scale = (w * h) / list.reduce((s, o) => s + o.v, 0), A = list.map((o) => o.v * scale), worst = (row, side) => { const s = row.reduce((p, q) => p + q, 0); return Math.max((side * side * Math.max(...row)) / (s * s), (s * s) / (side * side * Math.min(...row))); };
     for (let i = 0; i < A.length; ) {
       const side = Math.min(w, h), row = [A[i]]; let j = i + 1; while (j < A.length && worst([...row, A[j]], side) <= worst(row, side)) row.push(A[j++]);
       const s = row.reduce((p, q) => p + q, 0), t = s / side; let at = 0; for (const v of row) { const len = v / t; out.push(w >= h ? [x, y + at, t, len] : [x + at, y, len, t]); at += len; }
