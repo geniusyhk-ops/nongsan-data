@@ -44,7 +44,7 @@ async function go(change, how = "push") {
   const old = S, was = old?.view; if (change.tab === "log" && old?.tab !== "log") logBack = { s: old, y: scrollY }; S = { ...S, ...change }; closePop(); tipOff();
   if (how) history[how + "State"](null, "", nice(pageURL(S))); View.remember(); drawMenu(); if (!isBaked()) baked = undefined; if (baked === undefined || $("#extra")?.dataset.built !== home.built) $("#extra")?.remove();
   if (S.view !== "item") { abort?.abort(); $("#item").hidden = true; if (was !== S.view || how === "push") scrollTo(0, 0); return drawPage(); }
-  $("#page").innerHTML = $("#front").innerHTML = ""; $("#item").hidden = false; if (was !== "item" || (S.focus && !old.focus)) scrollTo(0, 0);
+  $("#page").innerHTML = $("#front").innerHTML = ""; $("#item").hidden = false; mid("#menu"); if (was !== "item" || (S.focus && !old.focus)) scrollTo(0, 0);
   if (was !== "item" || !same(old, S)) { chart.zoom = chart.day = null; for (const t of Object.values(T)) { t.page = 1; t.checked.clear(); t.only = false; } dests = dests.filter((d) => d.edited && old?.item === S.item); if (String(old?.cond?.wt) !== String(S.cond.wt)) for (const d of dests) d.price = ""; }          // 상자 무게가 바뀌면 앞 무게의 단가를 쓰지 않는다
   if (was !== "item" || old.item !== S.item) { chart.mk = []; dests = []; await open(); } else if (need(S).some((d) => !tables.has(S.item + "/" + d))) await open(); else render();
 }

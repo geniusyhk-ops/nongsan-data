@@ -16,7 +16,7 @@ const spark = (v, w = 104, h = 30) => { const p = v.map((y, i) => [i, y]).filter
 const eok = (a) => (a >= 1e8 ? (a / 1e8).toLocaleString("ko", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "억원" : n0(a / 1e4) + "만원"), ton = (k) => (k >= 1e4 ? n1(k / 1000) + "톤" : n0(k) + "kg");
 const itemLink = (i, text, cond = {}) => { const s = fresh(i, cond); return `<a href="${esc(nice(toURL(s)))}" data-go="${esc(toURL(s))}">${text}</a>`; }, dupName = (i, v) => (Object.values(home.items).filter((x) => x.name === v.name).length > 1 ? `${esc(v.name)} <small>${esc(v.cat)}</small>` : esc(v.name));
 
-const drawPage = () => { if (S.view !== "home") $("#front").innerHTML = ""; const r = { home: drawHome, list: drawList, rank: drawRank, markets: drawMarkets, stats: drawStats, market: drawMarketPage, fav: drawFavPage, compare: () => drawCompare(), flow: () => drawFlow() }[S.view](); mid(".cats"); return r; };
+const drawPage = () => { if (S.view !== "home") $("#front").innerHTML = ""; const r = { home: drawHome, list: drawList, rank: drawRank, markets: drawMarkets, stats: drawStats, market: drawMarketPage, fav: drawFavPage, compare: () => drawCompare(), flow: () => drawFlow() }[S.view](); const at = () => { mid("#menu"); mid(".cats"); }; at(); r?.then(at, () => {}); return r; };          // 폰 홈은 메뉴를 숨기므로 화면이 바뀐 뒤에 맞춘다
 
 // ── 관심 품목의 최신 시세 ──
 // 최근 이틀을 먼저 받아 값과 거래일을 보이고(early), 7거래일 평균과 흐름은 그 뒤에 채운다
