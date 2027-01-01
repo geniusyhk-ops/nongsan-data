@@ -1,19 +1,20 @@
-// 시장 흐름: 전국 → 분류 → 품목 → 품종(→ 산지·법인)으로 눌러 내려가는 그림 화면. 계산은 flowcalc.js.
+// 흐름: 분류 → 품목 → 품종(→ 산지·법인)으로 눌러 내려가는 그림 화면과 홈의 시장 지도·전국 흐름. 계산은 flowcalc.js.
+// 전국 화면은 홈과 겹쳐 없앴다(2027-01-01 사용자 결정). 옛 주소 ?view=flow는 홈을 연다.
 // 전국·분류는 flow.json(품목별 하루 합계) 한 파일로, 품목·품종의 긴 흐름은 h/ 파일로, 산지·법인·같은 규격 등락은 품목 화면과 같은 하루 상세 파일로 그린다. 모두 경매만 쓴다.
 const FLSPAN = { 1: "하루", 7: "1주", 30: "1개월" }, FLP = { 30: "1개월", 90: "3개월", 180: "6개월", 365: "1년" }, FLBY = { amount: "거래대금", kg: "거래량" }, FLC = ["#1a7f56", "#e09000", "#6b4fc4", "#1597c4", "#c2478f"], FLREST = "#a3b1aa";
 const FLG = [["fruit", "과일", "#e09000"], ["veg", "채소", "#1a7f56"], ["mush", "버섯", "#6b4fc4"], ["grain", "서류·곡물", "#1597c4"], ["sea", "수산물", FLREST], ["herb", "약용·인삼", FLREST], ["etc", "기타", FLREST]], flName = (k) => FLG.find((g) => g[0] === k)?.[1];
 const FLTOP = 12, FLOW0 = { kind: "", item: "", variety: "", sido: "", wt: "", day: "", span: 1, p: 90, by: "amount" }, FLBIG = 5e6;          // FLBIG: 품종·산지는 두 기간 모두 500만원은 거래돼야 가격 변화를 적는다
-let flData = null, flWait = null, flCorp = "kg", flPub = false, flTips = []; const flAll = new Set();
+let flData = null, flWait = null, flCorp = "kg", flPub = false, flTips = [], flP = 90, flSee; const flAll = new Set();
 const flowOf = () => (flWait ||= Source.file("flow.json").then((o) => (flData = o), () => (flWait = null)));          // 화면이 자료보다 먼저 배포된 사이에는 없을 수 있다
 
 // ── 주소 ──
 function flowURL(p) {
-  const g = (k) => p.get(k) || "", item = hasKey(ix.items, g("item")) ? g("item") : "", num = (k, L, d) => (hasKey(L, g(k)) ? +g(k) : d);
-  return { view: "flow", fl: { kind: !item && flName(g("kind")) ? g("kind") : "", item, variety: item && g("variety").slice(0, 20), sido: item && g("sido").slice(0, 30), wt: item && /^[\d.]+\|\w+$/.test(g("wt")) ? g("wt") : "", day: /^\d{4}-\d\d-\d\d$/.test(g("day")) ? g("day") : "", span: num("span", FLSPAN, 1), p: num("p", FLP, 90), by: g("by") === "kg" ? "kg" : "amount" } };
+  const g = (k) => p.get(k) || "", item = hasKey(ix.items, g("item")) ? g("item") : "", num = (k, L, d) => (hasKey(L, g(k)) ? +g(k) : d), kind = !item && flName(g("kind")) ? g("kind") : ""; if (!item && !kind) return { view: "home" };
+  return { view: "flow", fl: { kind, item, variety: item && g("variety").slice(0, 20), sido: item && g("sido").slice(0, 30), wt: item && /^[\d.]+\|\w+$/.test(g("wt")) ? g("wt") : "", day: /^\d{4}-\d\d-\d\d$/.test(g("day")) ? g("day") : "", span: num("span", FLSPAN, 1), p: num("p", FLP, 90), by: g("by") === "kg" ? "kg" : "amount" } };
 }
-const flowTo = (f) => { const p = new URLSearchParams({ view: "flow" }); for (const k in FLOW0) if (f[k] && f[k] !== FLOW0[k]) p.set(k, f[k]); return "?" + p; };
+const flowTo = (f) => { if (!f.item && !f.kind) return "./"; const p = new URLSearchParams({ view: "flow" }); for (const k in FLOW0) if (f[k] && f[k] !== FLOW0[k]) p.set(k, f[k]); return "?" + p; };
 // 한 단계 내려가거나 올라가도 보던 날짜·기간·기준은 이어진다
-const flS = () => S.fl || { ...FLOW0, by: groupBy }, flTo = (x) => { const { day, span, p, by } = flS(); return flowTo({ ...FLOW0, day, span, p, by, ...x }); }, flA = (x, t, cls = "", more = "") => goA(flTo(x), t, cls, more), flSet = (x) => go({ fl: { ...S.fl, ...x } }, "replace");
+const flOpen = () => S?.view === "flow", flS = () => (flOpen() ? S.fl : { ...FLOW0, by: groupBy, p: flP }), flTo = (x) => { const { day, span, p, by } = flS(); return flowTo({ ...FLOW0, day, span, p, by, ...x }); }, flA = (x, t, cls = "", more = "") => goA(flTo(x), t, cls, more), flSet = (x) => go({ fl: { ...S.fl, ...x } }, "replace");
 
 // ── 갈래 만들기 ──
 const flGroup = (i) => flData?.items[i]?.g || home.items[i]?.group || "etc", flZero = (n) => Array(n).fill(0);
@@ -51,7 +52,7 @@ const flTip = (html) => `data-tip="${flTips.push(html) - 1}"`, flRow = (L) => `<
 const flDetail = (r, all, foot = "", by = flS().by) => flTip(`<b>${esc(r.name)}</b>${flRow([["거래대금", eok(r.amount)], ["거래량", ton(r.kg)], [`${FLBY[by]} 비중`, ((flNum(r, by) / all) * 100).toFixed(1) + "%"], r.price && ["평균가격", won(r.price) + "/kg"], ["가격 변화", flMove(r.dp)], !r.fold && ["거래량 변화", r.wait ? "집계 중" : flMove(r.dk)], r.why && ["비교 제외", esc(r.why)]])}${foot ? `<small>${foot}</small>` : ""}`);
 const flSeg = (act, L, v, name) => `<span class="seg" role="group" aria-label="${name}">${L.map(([k, t]) => btn(t, act, k, "leg", `aria-pressed="${String(v) === k}"`)).join("")}</span>`;
 // 갈래마다 최근 30일의 작은 흐름선
-const flSparks = (B, x, price) => ({ ps: price || B.map((b) => { const k = Flow.sum(x.k, b.at); return k > 0 ? Flow.sum(x.a, b.at) / k : null; }), qs: B.map((b) => Flow.sum(x.k, b.at) || null) });
+const flSparks = (B, x) => ({ ps: B.map((b) => { const k = Flow.sum(x.k, b.at); return k > 0 ? Flow.sum(x.a, b.at) / k : null; }), qs: B.map((b) => Flow.sum(x.k, b.at) || null) });
 const flMonth = (days, day) => Flow.buckets(days, shift(day, -29), false).filter((b) => b.to <= day);
 
 // ── 그림 1: 시장 지도. 넓이 = 거래대금(또는 거래량), 색 = 가격 변화 ──
@@ -63,22 +64,32 @@ function flMap(el, boxes, all, h0, least = 520) {
     const L = [...b.list.filter((r) => !fold || !small.includes(r)), ...(fold ? [{ fold: true, name: `그 밖의 ${small.length}개`, amount: flSum(small.map((r) => r.amount)), kg: flSum(small.map((r) => r.kg)), dp: Flow.mean(small) }] : [])].sort((p, q) => !!p.fold - !!q.fold || flNum(q) - flNum(p)), T = Flow.tiles(L.map((r) => ({ v: flNum(r) })), x, y + head, w, h - head);
     return (b.name ? flA(b.to, `<b>${b.name}</b>${w > 130 * k ? " " + flVal(b) : ""}`, "mh", at(x, y, w, head)) : "") + L.map((r, i) => {
       const [, , c, d] = T[i], big = c >= 150 * k && d >= 88 * k, label = c >= (Math.min(r.name.length, 4) * 15 + 12) * k && d >= 26 * k, two = label && d >= 46 * k && c >= (Math.abs(r.dp) >= 10 && Math.abs(r.dp) < 100 ? 70 : 78) * k, pct = r.dp == null ? "비교 불가" : c < 92 * k && Math.abs(r.dp) >= 10 ? `${r.dp > 0 ? "▲" : "▼"} ${Math.abs(r.dp).toFixed(0)}%` : flMove(r.dp).replace("변동 없음", "―"), more = `${at(...T[i])} aria-label="${esc(r.name)} ${flVal(r)} 가격 ${flMove(r.dp)}" ${flDetail(r, all, r.fold ? "작은 항목을 묶었습니다" : "누르면 다음 단계로 이동합니다")}`, cls = `mt t${flTone(r.dp)}${big ? " big" : ""}`, text = label ? `<b>${r.fold && c < 112 * k ? "그 외" : esc(r.name)}</b>${two ? `<span>${pct}</span>` : ""}${big ? `<span>${flVal(r)}</span>` : ""}` : "";
-      return r.fold && !b.name && S.view === "flow" ? `<a href="#flkids" class="${cls}" ${more}>${text}</a>` : flA(r.fold ? b.to || {} : r.to, text, cls, more);
+      return r.fold && !b.name ? (flOpen() ? `<a href="#flkids" class="${cls}" ${more}>${text}</a>` : goA("?view=list&kind=all", text, cls, more)) : flA(r.fold ? b.to : r.to, text, cls, more);
     }).join("");
   }).join("");
 }
 // 작은 분류는 한 칸으로 모은다
 function flBoxes(groups, all, share = 0.03) { const few = groups.filter((g) => g.v / all < share); return [...groups.filter((g) => !few.includes(g)), ...(few.length ? [{ list: few, v: flSum(few.map((g) => g.v)) }] : [])]; }
-// 홈의 시장 지도. 홈이 이미 받은 값만 쓴다. 칸을 누르면 시장 흐름으로 간다
+// 홈의 시장 지도. 홈이 이미 받은 값만 쓴다. 칸을 누르면 그 분류·품목의 흐름으로 간다
 function flHome() {
   const el = $("#hmap"), phone = el.clientWidth < 640, wait = early(home.day); flTips = [];
   const rows = Object.entries(home.items).filter(([, v]) => !v.day && v.kg > 0).map(([i, v]) => ({ name: v.name, g: v.group, amount: v.amount, kg: v.kg, price: v.price, dp: v.skip ? null : v.same, dk: v.vol, why: v.skip || "", wait, to: { item: i } })), all = flSum(rows.map((r) => flNum(r)));
   const groups = home.board.groups.map((b) => { const list = rows.filter((r) => r.g === b.key); return { name: b.name, amount: b.amount, kg: b.kg, dp: Flow.mean(list), dk: b.chg?.kg ?? null, wait, to: { kind: b.key }, list, v: flSum(list.map((r) => flNum(r))) }; }).filter((g) => g.v > 0);
   flMap(el, flBoxes(groups, all, phone ? 0.08 : 0.03), all, el.clientHeight, phone ? 2600 : 1100);
 }
+// 홈의 전국 흐름. 흐름 파일(압축 0.5MB)은 이 칸이 화면에 가까워질 때 받는다
+function flNation() {
+  const el = $("#flchart"); flSee?.disconnect(); if (flData) return flNationDraw(); if (!el.innerHTML) el.innerHTML = '<h2>전국 가격과 거래대금 흐름</h2><p class="wait">시세 흐름을 불러오는 중입니다…</p>';
+  flSee = new IntersectionObserver(async (e, me) => { if (!e.some((x) => x.isIntersecting)) return; me.disconnect(); await flowOf(); if (el.isConnected) flNationDraw(); }, { rootMargin: "300px" }); flSee.observe(el);
+}
+function flNationDraw() {
+  const { days, kids } = flItems(), n = days.length, small = FLG.filter((g) => g[2] === FLREST).map((g) => g[0]), bars = [...FLG.filter((g) => g[2] !== FLREST).map(([k, t, color]) => ({ ...Flow.total(kids.filter((x) => x.g === k), n, k, t), color, to: { kind: k } })), { ...Flow.total(kids.filter((x) => small.includes(x.g)), n, "", "수산물·약용·기타"), color: FLREST }];
+  flFlow(days, bars, (B) => Flow.index(kids, B), "가격 지수", (v) => v.toFixed(1), [], `전국 가격과 ${FLBY[groupBy]} 흐름`, FLNOTE + (LIVE(home.day) ? ` ${md(home.day)}은 ${liveText(home.day)}입니다.` : ""));
+}
+const FLNOTE = "가격 지수는 표시한 기간의 평균 가격을 100으로 둔 값입니다. 품목별 물량 구성이 달라진 영향은 뺐고, 품목 안에서 규격 구성이 달라진 영향은 포함됩니다.";
 const flMapBox = (title, boxes, all) => { $("#flmap").innerHTML = `<div class="row"><h2>${esc(title)}</h2><span class="sub">넓이 ${FLBY[S.fl.by]} · 색 가격 변화</span></div><div class="map"></div>${MAPKEY}`; flMap($("#flmap .map"), boxes, all); };
 
-// ── 그림 2: 흐름. 위는 가격 선, 아래는 쌓은 막대. 축을 하나로 겹치지 않고 칸을 나눈다. 누르면 그날(그 주)로 옮긴다. 돌려주는 값은 같은 수치의 표 ──
+// ── 그림 2: 흐름. 위는 가격 선, 아래는 쌓은 막대. 축을 하나로 겹치지 않고 칸을 나눈다. pick이 있으면 누른 날(주)로 옮긴다. 돌려주는 값은 같은 수치의 표 ──
 const flNice = (x) => { const m = 10 ** Math.floor(Math.log10(x)); return [1, 2, 2.5, 5, 10].map((k) => k * m).find((k) => k >= x * 0.999); };
 function flChart(el, { B, bars, line, name, text, by, weekly, now, pick }) {
   const k = parseFloat(getComputedStyle(document.body).fontSize) / 16, W = Math.max(260, Math.floor(el.clientWidth)), H1 = line ? 132 : 0, H2 = line ? 160 : 300, L = Math.round(66 * k), top = line ? 28 * k : 12, step = (W - L - 6) / B.length, X = (i) => L + (i + 0.5) * step, y0 = top + H1 + (line ? 44 * k : 0), base = y0 + H2, foot = base + 28 * k, g = [];
@@ -94,10 +105,10 @@ function flChart(el, { B, bars, line, name, text, by, weekly, now, pick }) {
   for (let v = 0; v <= hi2 + st / 9; v += st) grid(base - Q(v), v ? show(v).replace(/\.0(?=[억톤])/, "").replace("원", "") : "0", !v);
   const bw = Math.max(1.5, Math.min(30, step * 0.74)), sep = bw > 6 ? 1.5 : 0.5; B.forEach((_, i) => { let y = base; bars.forEach((s, j) => { const h = Q(V[j][i]); if (h > 0) { g.push(`<rect x="${(X(i) - bw / 2).toFixed(1)}" y="${(y - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0.5, h - (h > 3 ? sep : 0)).toFixed(1)}" fill="${s.color}"/>`); y -= h; } }); });
   const every = Math.ceil((92 * k) / step); B.forEach((b, i) => (B.length - 1 - i) % every === 0 && X(i) > L + 14 && g.push(`<text x="${Math.min(X(i), W - 32 * k)}" y="${base + 20 * k}" text-anchor="middle">${weekly ? b.from.slice(5).replace("-", "/") + "~" : md(b.to)}</text>`));
-  const when = (b) => (weekly ? `${md(b.from)} ~ ${md(b.to)}` : `${b.to} (${dow(b.to)})`), say = (i) => `<b>${when(B[i])}</b>${flRow([line && [name, line[i] == null ? "거래 없음" : text(line[i])], [unit, show(all[i])], ...(bars.length > 1 ? bars.map((s, j) => V[j][i] > 0 && [`<i class="sw" style="background:${s.color}"></i>${esc(s.name)}`, `${show(V[j][i])} · ${((V[j][i] / all[i]) * 100).toFixed(0)}%`]) : [])])}<small>누르면 이 ${weekly ? "주" : "날"}의 내역을 표시합니다</small>`;
+  const when = (b) => (weekly ? `${md(b.from)} ~ ${md(b.to)}` : `${b.to} (${dow(b.to)})`), say = (i) => `<b>${when(B[i])}</b>${flRow([line && [name, line[i] == null ? "거래 없음" : text(line[i])], [unit, show(all[i])], ...(bars.length > 1 ? bars.map((s, j) => V[j][i] > 0 && [`<i class="sw" style="background:${s.color}"></i>${esc(s.name)}`, `${show(V[j][i])} · ${((V[j][i] / all[i]) * 100).toFixed(0)}%`]) : [])])}${pick ? `<small>누르면 이 ${weekly ? "주" : "날"}의 내역을 표시합니다</small>` : ""}`;
   el.innerHTML = `<svg viewBox="0 0 ${W} ${foot}" height="${foot}" role="img" aria-label="${esc(`${line ? name + ", " : ""}${unit} 흐름. 수치는 아래 표에 있습니다`)}">${g.join("")}${line ? `<text x="0" y="${14 * k}" class="v">${esc(name)}</text><text x="0" y="${y0 - 14}" class="v">${unit}</text>` : ""}<rect class="hv" y="${top - 8}" height="${base - top + 8}" width="${step}" fill="#17251f" opacity="0"/></svg>`;
   const svg = el.firstChild, hv = svg.querySelector(".hv"), at = (e) => { const b = svg.getBoundingClientRect(); return Math.max(0, Math.min(B.length - 1, Math.floor((((e.clientX - b.left) / b.width) * W - L) / step))); };
-  svg.onpointermove = (e) => { if (e.pointerType !== "mouse") return; const i = at(e); hv.setAttribute("x", X(i) - step / 2); hv.setAttribute("opacity", ".09"); tip(e, say(i)); }; svg.onpointerleave = () => { tipOff(); hv.setAttribute("opacity", "0"); }; svg.onclick = (e) => { tipOff(); pick(B[at(e)]); };
+  svg.onpointermove = (e) => { if (e.pointerType !== "mouse") return; const i = at(e); hv.setAttribute("x", X(i) - step / 2); hv.setAttribute("opacity", ".09"); tip(e, say(i)); }; svg.onpointerleave = (e) => { if (e.pointerType !== "mouse") return; tipOff(); hv.setAttribute("opacity", "0"); }; svg.onclick = (e) => { if (pick) { tipOff(); pick(B[at(e)]); } else tip(e, say(at(e))); };
   return `<details class="fltab"><summary>표로 보기</summary><div class="scroll" tabindex="0" role="region" aria-label="흐름 표" style="max-height:340px"><table class="tight"><thead><tr><th>${weekly ? "주" : "날짜"}${line ? `<th class="n">${esc(name)}` : ""}<th class="n">${FLBY[by]}${bars.length > 1 ? bars.map((s) => `<th class="n">${esc(s.name)}`).join("") : ""}</tr></thead><tbody>${B.map((b, i) => `<tr><td>${when(b)}${line ? `<td class="n">${line[i] == null ? "—" : text(line[i])}` : ""}<td class="n">${show(all[i])}${bars.length > 1 ? V.map((v) => `<td class="n">${v[i] ? show(v[i]) : "—"}`).join("") : ""}</tr>`).reverse().join("")}</tbody></table></div></details>`;
 }
 const flLegend = (bars) => (bars.length > 1 ? `<p class="flleg">${bars.map((s) => `<span><i class="sw" style="background:${s.color}"></i>${s.to ? flA(s.to, esc(s.name)) : esc(s.name)}</span>`).join("")}</p>` : "");
@@ -105,10 +116,10 @@ const flLegend = (bars) => (bars.length > 1 ? `<p class="flleg">${bars.map((s) =
 function flBars(kids, n, to, by = S.fl.by) { const v = (x) => (by === "kg" ? x.k : x.a), late = (x) => flSum(v(x).slice(-100)) + flSum(v(x)) / 1e6, L = [...kids].sort((a, b) => late(b) - late(a)), rest = L.slice(FLC.length); return [...L.slice(0, FLC.length).map((x, i) => ({ ...x, color: FLC[i], to: to(x) })), ...(rest.length ? [{ ...Flow.total(rest, n, "", `그 밖의 ${rest.length}개`), color: FLREST }] : [])]; }
 // 흐름 칸
 function flFlow(days, bars, lineOf, name, text, now, title, note) {
-  const f = S.fl, weekly = f.p >= 180, last = days.at(-1), B = Flow.buckets(days, shift(last, 1 - f.p), weekly), el = $("#flchart");
+  const f = flS(), weekly = f.p >= 180, last = days.at(-1), B = Flow.buckets(days, shift(last, 1 - f.p), weekly), el = $("#flchart");
   el.innerHTML = `<div class="row"><h2>${esc(title)}</h2><span class="gap"></span>${flSeg("flp", Object.entries(FLP), f.p, "흐름 기간")}</div>${flLegend(bars)}<div class="flplot"></div><div class="fltabbox"></div><p class="note">${note}</p>`;
-  if (days.length < 3) return void (el.querySelector(".flplot").innerHTML = '<p class="empty">날짜별 흐름은 다음 자료 갱신 후 표시됩니다.</p>');
-  el.querySelector(".fltabbox").innerHTML = flChart(el.querySelector(".flplot"), { B, bars, line: lineOf(B), name, text, by: f.by, weekly, now, pick: (b) => flSet({ day: b.to === last ? "" : b.to, span: weekly ? 7 : 1 }) });
+  if (days.length < 3) return void (el.querySelector(".flplot").innerHTML = `<p class="empty">${f.item || flData ? "날짜별 흐름은 다음 자료 갱신 후 표시됩니다." : `날짜별 흐름을 불러오지 못했습니다. ${btn("다시 불러오기", "again", "", "link")}`}</p>`);
+  el.querySelector(".fltabbox").innerHTML = flChart(el.querySelector(".flplot"), { B, bars, line: lineOf(B), name, text, by: f.by, weekly, now, pick: flOpen() && ((b) => flSet({ day: b.to === last ? "" : b.to, span: weekly ? 7 : 1 })) });
 }
 
 // ── 표: 다음 단계 목록. 그림을 못 쓰는 사람도 같은 곳으로 내려갈 수 있다 ──
@@ -119,8 +130,8 @@ function flTable(id, rows, all, head, by = S.fl.by) {
 
 // ── 화면 ──
 async function drawFlow() {
-  const who = S, f = S.fl, sig = leave.signal, still = () => S === who, level = f.item ? (f.variety ? "variety" : "item") : f.kind ? "kind" : "all", key = [level, f.kind, f.item, f.variety].join("|"), nm = f.item ? ix.items[f.item].name : f.kind ? flName(f.kind) : "전국 시장";
-  meta(`${nm} 경매 시장 흐름`, "전국 도매시장 경매의 거래대금·거래량·가격 흐름을 분류, 품목, 품종, 산지, 법인 순서로 내려가며 확인합니다.", "?view=flow", true);
+  const who = S, f = S.fl, sig = leave.signal, still = () => S === who, level = f.item ? (f.variety ? "variety" : "item") : "kind", key = [level, f.kind, f.item, f.variety].join("|"), nm = f.item ? ix.items[f.item].name : flName(f.kind);
+  meta(`${nm} 경매 시장 흐름`, "전국 도매시장 경매의 거래대금·거래량·가격 흐름을 분류, 품목, 품종, 산지, 법인 순서로 내려가며 확인합니다.", flowTo({ kind: f.kind, item: f.item, variety: f.variety }), true);
   if ($("#fl")?.dataset.key !== key) $("#page").innerHTML = `<div id="fl" data-key="${esc(key)}" class="${level}"><section id="flhead"><h1>${esc(nm)} 흐름</h1><p class="wait">시세 흐름을 불러오는 중입니다…</p></section><div class="flgrid"><section id="flmap" class="hold"${level === "variety" ? " hidden" : ""}></section><section id="flchart" class="hold"></section></div><section id="flkids" ${level === "variety" ? "hidden" : ""}></section>${f.item ? '<section id="flarea" class="hold"></section><section id="flcorp" class="hold"></section>' : ""}</div>`;
   const none = () => void ($("#flhead").innerHTML = `<p class="crumb">${flA({}, "전국")} › <b>${esc(nm)}</b></p><h1>${esc(nm)} 흐름</h1><p class="empty">경매 자료가 없습니다.</p>`, document.querySelectorAll("#fl .hold, #flkids").forEach((x) => (x.hidden = true)));
   try {
@@ -136,31 +147,25 @@ async function drawFlow() {
   } catch (e) { if (e.name === "AbortError" || sig.aborted || !still()) return; console.error(e); $("#flhead").innerHTML = `<h1>${esc(nm)} 흐름</h1><div class="empty"><p>자료를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</p>${btn("다시 불러오기", "again", "", "main")}</div>`; }
 }
 // 머리: 위치, 날짜 옮기기, 기준, 핵심 수치
-function flHead({ all, days, day, w, trail, title, total, dp, how, updown, unit, wait, more = "" }) {
+function flHead({ all, days, day, w, trail, title, total, dp, how, updown, unit, wait }) {
   const f = S.fl, i = days.indexOf(day), nav = (j, t, name) => btn(t, "flday", j === days.length - 1 ? "" : days[j] || "", "leg", `${days[j] ? "" : "disabled"} aria-label="${name}"`), range = (at) => (f.span > 1 ? `${md(shift(all[at.at(-1)], 1 - f.span))} ~ ${md(all[at.at(-1)])}` : md(all[at[0]]));
-  $("#flhead").innerHTML = `${trail.length < 2 ? "" : `<p class="crumb">${trail.map(([t, x], j) => (j < trail.length - 1 ? flA(x, esc(t)) : `<b>${esc(t)}</b>`)).join(" › ")}</p>`}<div class="row fltop"><h1>${esc(title)}</h1><span class="gap"></span><span class="flday">${nav(i - 1, "이전", "이전 거래일")}<b>${md(day)}</b>${nav(i + 1, "다음", "다음 거래일")}</span>${flSeg("flspan", Object.entries(FLSPAN), f.span, "보는 기간")}${flSeg("flby", Object.entries(FLBY), f.by, "그림의 기준")}</div>
+  $("#flhead").innerHTML = `<p class="crumb">${trail.map(([t, x], j) => (j < trail.length - 1 ? flA(x, esc(t)) : `<b>${esc(t)}</b>`)).join(" › ")}</p><div class="row fltop"><h1>${esc(title)}</h1><span class="gap"></span><span class="flday">${nav(i - 1, "이전", "이전 거래일")}<b>${md(day)}</b>${nav(i + 1, "다음", "다음 거래일")}</span>${flSeg("flspan", Object.entries(FLSPAN), f.span, "보는 기간")}${flSeg("flby", Object.entries(FLBY), f.by, "그림의 기준")}</div>
   <dl class="flkpi"><div><dt>거래대금<dd><b>${eok(total.amount)}</b> ${wait ? later : flPct(total.da)}</div><div><dt>거래량<dd><b>${ton(total.kg)}</b> ${wait ? later : flPct(total.dk)}</div><div><dt>${unit}<dd>${total.price ? `<b>${won(total.price)}<small>/kg</small></b> ${flPct(dp)}` : `<b>${flPct(dp)}</b>`}</div>${updown ? `<div><dt>오른 ${updown[2]} · 내린 ${updown[2]}<dd><b><span class="up">▲ ${updown[0]}</span> · <span class="down">▼ ${updown[1]}</span></b></div>` : ""}</dl>
-  <p class="note">${f.span > 1 ? `${range(w.now)} · ` : ""}${w.was.length ? `${f.span === 1 ? `직전 거래일 ${range(w.was)}과` : `앞 기간 ${md(shift(day, 1 - 2 * f.span))} ~ ${md(shift(day, -f.span))}과`} 비교 · ${how}` : "비교할 앞 기간 자료 없음"}${LIVE(day) ? ` · <b>${liveText(day)}</b>` : ""}${more}</p>`;
+  <p class="note">${f.span > 1 ? `${range(w.now)} · ` : ""}${w.was.length ? `${f.span === 1 ? `직전 거래일 ${range(w.was)}과` : `앞 기간 ${md(shift(day, 1 - 2 * f.span))} ~ ${md(shift(day, -f.span))}과`} 비교 · ${how}` : "비교할 앞 기간 자료 없음"}${LIVE(day) ? ` · <b>${liveText(day)}</b>` : ""}</p>`;
 }
 const flHow = (same) => (same ? "가격은 같은 규격끼리 비교" : "가격은 전체 평균끼리 비교(규격 구성이 달라진 영향 포함)");
-// 전국과 분류. 그릴 자료가 없으면 false
+// 분류. 그릴 자료가 없으면 false
 function drawFlowTop() {
-  const f = S.fl, D = flItems(), kids = f.kind ? D.kids.filter((x) => x.g === f.kind) : D.kids, n = D.days.length, live = D.days.filter((_, i) => kids.some((x) => x.k[i] > 0)), day = live.findLast((d) => !f.day || d <= f.day) || live[0]; if (!day) return false;
+  const f = S.fl, D = flItems(), kids = D.kids.filter((x) => x.g === f.kind), n = D.days.length, live = D.days.filter((_, i) => kids.some((x) => x.k[i] > 0)), day = live.findLast((d) => !f.day || d <= f.day) || live[0]; if (!day) return false;
   // 분류는 그 분류의 직전 거래일과 견준다(수산물은 당일 자료가 없다)
-  const w = Flow.windows(live, day, f.span), at = (L) => L.map((i) => D.days.indexOf(live[i])); w.now = at(w.now); w.was = at(w.was); const board = (k) => home.board?.groups.find((g) => g.key === k), fits = (x) => x && (x.day || home.day) === day, today = f.span === 1 && day === ((f.kind && board(f.kind)?.day) || home.day), wait = today && early(day), M30 = flMonth(D.days, day);
+  const w = Flow.windows(live, day, f.span), at = (L) => L.map((i) => D.days.indexOf(live[i])); w.now = at(w.now); w.was = at(w.was); const b = home.board?.groups.find((g) => g.key === f.kind), fits = (x) => x && (x.day || home.day) === day, today = f.span === 1 && day === (b?.day || home.day), wait = today && early(day), M30 = flMonth(D.days, day);
   // 최근 거래일 하루의 등락은 홈·순위와 같은 값(같은 규격끼리)을 쓴다. 지난 날과 여러 날은 규격 구성이 섞인 평균의 변화다
-  const rows = kids.map((x) => { const r = Flow.change(x, w, home.rule.amount), v = home.items[x.key]; return { ...r, ...(today && fits(v) && { dp: v.skip ? null : v.same, dk: v.vol, why: v.skip || "" }), ...flSparks(M30, x), wait, name: x.name, g: x.g, to: { item: x.key } }; }).filter((r) => r.kg > 0), all = flSum(rows.map((r) => flNum(r)));
-  const sum = (L, b) => { const r = Flow.change(Flow.total(L, n), w); return { ...r, price: null, wait, ...(today && fits(b) && { amount: b.amount, kg: b.kg, da: b.chg?.amount ?? null, dk: b.chg?.kg ?? null }) }; };
-  flHead({ all: D.days, days: live, day, w, trail: [["전국", {}], ...(f.kind ? [[flName(f.kind), {}]] : [])], title: `${f.kind ? flName(f.kind) : "전국"} 시장 흐름`, total: sum(kids, f.kind ? board(f.kind) : home.board), dp: Flow.mean(rows), unit: "가격 변화(거래대금 가중)", updown: [...flUpdown(rows), "품목"], wait, how: flHow(today), more: LIVE(day) && !f.kind ? " · 수산물은 당일 자료 없음" : "" });
-  let boxes = [{ list: rows, v: all }], groups = [];
-  if (!f.kind) {
-    groups = FLG.map(([k, t]) => { const y = kids.filter((z) => z.g === k), list = rows.filter((r) => r.g === k); return { ...sum(y, board(k)), ...flSparks(M30, Flow.total(y, n), Flow.index(y, M30)), dp: Flow.mean(list), name: t, to: { kind: k }, list, v: flSum(list.map((r) => flNum(r))) }; }).filter((g) => g.v > 0);
-    boxes = flBoxes(groups, all);
-  }
-  flMapBox(f.kind ? `${flName(f.kind)} 품목 지도` : "시장 지도", boxes, all);
-  const small = FLG.filter((g) => g[2] === FLREST).map((g) => g[0]), bars = f.kind ? flBars(kids, n, (x) => ({ item: x.key })) : [...FLG.filter((g) => g[2] !== FLREST).map(([k, t, color]) => ({ ...Flow.total(kids.filter((x) => x.g === k), n, k, t), color, to: { kind: k } })), { ...Flow.total(kids.filter((x) => small.includes(x.g)), n, "", "수산물·약용·기타"), color: FLREST }];
-  flFlow(D.days, bars, (B) => Flow.index(kids, B), "가격 지수", (v) => v.toFixed(1), w.now, `가격과 ${FLBY[f.by]} 흐름`, "가격 지수는 표시한 기간의 평균 가격을 100으로 둔 값입니다. 품목별 물량 구성이 달라진 영향은 뺐고, 품목 안에서 규격 구성이 달라진 영향은 포함됩니다.");
-  $("#flkids").innerHTML = (f.kind ? "" : `<div class="row"><h2>분류별 거래</h2><span class="sub">흐름은 최근 30일 · 분류의 가격 흐름은 가격 지수</span></div>${flTable("g", groups, all, "분류")}`) + `<div class="row"${f.kind ? "" : ' style="margin-top:20px"'}><h2>품목별 거래</h2>${f.kind ? '<span class="sub">흐름은 최근 30일</span>' : ""}<span class="gap"></span>${goA(`?view=list&kind=${f.kind || "all"}`, "시세표로 보기")}</div>${flTable("i", rows, all, "품목")}`;
+  const rows = kids.map((x) => { const r = Flow.change(x, w, home.rule.amount), v = home.items[x.key]; return { ...r, ...(today && fits(v) && { dp: v.skip ? null : v.same, dk: v.vol, why: v.skip || "" }), ...flSparks(M30, x), wait, name: x.name, to: { item: x.key } }; }).filter((r) => r.kg > 0), all = flSum(rows.map((r) => flNum(r)));
+  const total = { ...Flow.change(Flow.total(kids, n), w), price: null, ...(today && fits(b) && { amount: b.amount, kg: b.kg, da: b.chg?.amount ?? null, dk: b.chg?.kg ?? null }) };
+  flHead({ all: D.days, days: live, day, w, trail: [["전국", {}], [flName(f.kind), {}]], title: `${flName(f.kind)} 시장 흐름`, total, dp: Flow.mean(rows), unit: "가격 변화(거래대금 가중)", updown: [...flUpdown(rows), "품목"], wait, how: flHow(today) });
+  flMapBox(`${flName(f.kind)} 품목 지도`, [{ list: rows, v: all }], all);
+  flFlow(D.days, flBars(kids, n, (x) => ({ item: x.key })), (B) => Flow.index(kids, B), "가격 지수", (v) => v.toFixed(1), w.now, `가격과 ${FLBY[f.by]} 흐름`, FLNOTE);
+  $("#flkids").innerHTML = `<div class="row"><h2>품목별 거래</h2><span class="sub">흐름은 최근 30일</span><span class="gap"></span>${goA(`?view=list&kind=${f.kind}`, "시세표로 보기")}</div>${flTable("i", rows, all, "품목")}`;
   return true;
 }
 // 품목과 품종
@@ -197,9 +202,11 @@ function flCorps(el, { sel, now, was, has, full, detail, pack, name }) {
   el.innerHTML = `<div class="row"><h2>공판장·법인별 가격 비교</h2><span class="sub">${esc(name)}${S.fl.sido ? ` · ${esc(S.fl.sido)}산` : ""} · ${now.length > 1 ? `${md(now[0])} ~ ${md(now.at(-1))}` : md(now[0])} · 원/kg</span><span class="gap"></span>${pack}${pubs.length ? btn("공판장만", "flpub", "", "leg", `aria-pressed="${!!only}"`) : ""}${flSeg("flcorp", [["kg", "거래량순"], ["price", "가격순"]], flCorp, "정렬")}</div>
   ${L.length ? `<p class="flleg"><span><i class="cdot"></i>평균</span><span><i class="cbar"></i>거래의 중앙 50% 구간</span><span><i class="cline"></i>전국 평균 ${won(nat)}</span></p><ul class="corps">${L.map(line).join("")}</ul>${sorted.length > 15 ? `<p style="margin-top:8px">${btn(all ? "접기" : `${sorted.length}곳 모두 보기`, "flall", "c", "leg")}</p>` : ""}<p class="note">${S.fl.wt ? "등급과 크기 구성은 법인마다 다릅니다." : "법인마다 포장 중량·등급·크기 구성이 달라 평균만으로 높고 낮음을 단정할 수 없습니다. 위에서 포장 중량을 하나 선택하면 더 비슷한 조건으로 비교합니다."} 작은 선은 최근 30일 평균가격 흐름입니다.</p>` : '<p class="empty">이 조건의 거래가 없습니다.</p>'}`;
 }
-Object.assign(ACT, { flday: (d) => flSet({ day: d }), flspan: (n) => flSet({ span: +n }), flp: (n) => flSet({ p: +n }), flby: (k) => flSet({ by: k }), flwt: (k) => flSet({ wt: k }), flall: (k) => { flAll.has(k) ? flAll.delete(k) : flAll.add(k); return drawFlow(); }, flcorp: (k) => { flCorp = k; return drawFlow(); }, flpub: () => { flPub = !flPub; return drawFlow(); } });
-const flOn = () => S?.view === "flow" || S?.view === "home";
+Object.assign(ACT, { flday: (d) => flSet({ day: d }), flspan: (n) => flSet({ span: +n }), flp: (n) => { flP = +n; if (flOpen()) return flSet({ p: flP }); flNation(); $(`#flchart [data-act=flp][data-x="${n}"]`)?.focus({ preventScroll: true }); }, flby: (k) => flSet({ by: k }), flwt: (k) => flSet({ wt: k }), flall: (k) => { flAll.has(k) ? flAll.delete(k) : flAll.add(k); return drawFlow(); }, flcorp: (k) => { flCorp = k; return drawFlow(); }, flpub: () => { flPub = !flPub; return drawFlow(); } });
+const flOn = () => flOpen() || S?.view === "home";
 // 풍선 설명: 마우스를 올리거나 키보드로 옮겼을 때. 손가락으로 누르면 바로 다음 단계로 간다
 document.addEventListener("pointermove", (e) => { if (!flOn() || e.pointerType !== "mouse" || e.target.closest?.(".flplot")) return; const t = e.target.closest?.("[data-tip]"); t ? tip(e, flTips[t.dataset.tip]) : tipOff(); });
 document.addEventListener("focusin", (e) => { if (!flOn()) return; const t = e.target.closest?.("[data-tip]"); if (!t || !e.target.matches(":focus-visible")) return tipOff(); const b = t.getBoundingClientRect(); tip({ clientX: b.left + Math.min(b.width, 60), clientY: b.bottom - 8 }, flTips[t.dataset.tip]); });
-let flWide = innerWidth, flTimer; addEventListener("resize", () => { if (innerWidth === flWide) return; flWide = innerWidth; clearTimeout(flTimer); flTimer = setTimeout(() => S?.view === "flow" ? drawFlow() : $("#hmap")?.clientWidth && flHome(), 150); });
+// 손가락으로 눌러 띄운 홈 그래프의 설명은 다른 곳을 누르거나 화면을 밀면 지운다
+document.addEventListener("pointerdown", (e) => e.pointerType !== "mouse" && flOn() && !e.target.closest?.(".flplot") && tipOff()); addEventListener("scroll", () => flOn() && tipOff(), { passive: true });
+let flWide = innerWidth, flTimer; addEventListener("resize", () => { if (innerWidth === flWide) return; flWide = innerWidth; clearTimeout(flTimer); flTimer = setTimeout(() => flOpen() ? drawFlow() : $("#hmap")?.clientWidth && drawGroups(), 150); });
