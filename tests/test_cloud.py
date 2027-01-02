@@ -27,7 +27,7 @@ class Cloud(unittest.TestCase):
             if e := self.bad.get((day, market)) or self.bad.get(market): raise e
             r = self.src.get(day, []) if market == MK else []; return len(r), [dict(x) for x in r]
         import retail; self.ask = mock.Mock(side_effect=st.ApiError("시험")); self.rows = {"rows": [{"id": "08-04-13"}] * 20}
-        for x in (mock.patch.object(retail, "fetch", self.ask), mock.patch.object(retail, "build", lambda *a: self.rows), mock.patch.dict(os.environ, self.f.env()), mock.patch.object(st, "now", lambda: self.now), mock.patch.object(cloud, "SALE", sale), mock.patch.object(bp, "SINCE", DAYS[0]), mock.patch.object(bp, "ALSO", ()), mock.patch.object(r2.Bucket.__init__, "__defaults__", (None, None, None, 2, lambda s: None)),
+        for x in (mock.patch.object(retail, "fetch", self.ask), mock.patch.object(retail, "build", lambda *a: (self.rows, {})), mock.patch.dict(os.environ, self.f.env()), mock.patch.object(st, "now", lambda: self.now), mock.patch.object(cloud, "SALE", sale), mock.patch.object(bp, "SINCE", DAYS[0]), mock.patch.object(bp, "ALSO", ()), mock.patch.object(r2.Bucket.__init__, "__defaults__", (None, None, None, 2, lambda s: None)),
                   mock.patch.object(co.run, "__defaults__", (fetch, lambda s: None)), mock.patch.object(co.shutil, "disk_usage", lambda p: mock.Mock(free=1e12)), mock.patch.object(daily_origin.compare_sources, "main"), mock.patch.object(daily_origin.backup, "folder", return_value=None)): x.start(); self.addCleanup(x.stop)
         for i, d in enumerate(DAYS): self.put(d, 40000 + 1000 * i)
         self.fresh(); self.day(["--from", DAYS[0], "--to", DAYS[-1]]); self.assertEqual(self.quiet(cloud.seed), 0)

@@ -19,7 +19,7 @@
   <nav aria-label="세부 메뉴"><div class="wrap navrow"><div id="menu"><a href="./">시장 현황</a><a href="?view=list">전체 시세</a><a href="?view=markets">시장별 시세</a><a href="?view=stats">시세 분석</a><a href="?view=direct">직거래 가격</a><a href="?view=fav">관심 품목</a></div><span class="gap"></span><span class="row"><p id="fresh"></p><button type="button" data-view-open>화면 설정</button></span></div></nav>
 </header>
 <main id="main" class="wrap">
-  <script>{ const m = document.currentScript.parentNode, d = m.dataset.day; try { if (d && m.dataset.path === "" && location.search) m.classList.add("swap"); if (d && m.dataset.path === "" && !sessionStorage.getItem("nongsan.count")) m.classList.add("precount"); } catch {} }</script>
+  <script>{ const m = document.currentScript.parentNode, d = m.dataset.day; try { if (d && m.dataset.path === "" && location.search) m.classList.add("swap"); if (d && m.dataset.path === "" && !sessionStorage.getItem("nongsan.count")) m.classList.add("precount"); const f = JSON.parse(localStorage.getItem("nongsan.favh")); if (d && m.dataset.path === "" && !location.search && f?.[0] === innerWidth) m.style.setProperty("--favh", f[1] + "px"); } catch {} }</script>
   <p id="newdata" class="alert" role="status" hidden><b>새 시세 자료가 나왔습니다.</b> <button type="button" class="link" data-act="reload">다시 불러오기</button></p>
   <p id="nolive" class="alert" role="status" hidden><b>오늘 경매 자료를 불러오지 못했습니다.</b> 아래는 마지막으로 확정된 자료입니다. <button type="button" class="link" data-act="reload">다시 불러오기</button></p>
   <div id="front"></div>
@@ -27,6 +27,7 @@
   <div id="item" hidden>
     <section id="head" aria-label="조회 조건"></section>
     <div id="notice" role="status"></div>
+    <section id="pick" aria-label="선택한 조건의 시세" hidden></section>
     <section id="nat" aria-label="상위 품목 전국 거래 현황"></section>
     <section id="steps" aria-label="유통 단계별 가격"></section>
     <section id="natc" aria-label="상위 품목 전국 시세 추이"></section>

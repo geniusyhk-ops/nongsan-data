@@ -1,4 +1,4 @@
-// 흐름: 분류 → 품목 → 품종(→ 산지·법인)으로 눌러 내려가는 그림 화면과 홈의 시장 지도·전국 흐름. 계산은 flowcalc.js.
+// 흐름: 분류 → 품목 → 품종(→ 산지·법인)으로 눌러 내려가는 그림 화면과 홈의 품목별 거래 현황·전국 흐름. 계산은 flowcalc.js.
 // 전국 화면은 홈과 겹쳐 없앴다(2027-01-01 사용자 결정). 옛 주소 ?view=flow는 홈을 연다.
 // 전국·분류는 flow.json(품목별 하루 합계) 한 파일로, 품목·품종의 긴 흐름은 h/ 파일로, 산지·법인·같은 규격 등락은 품목 화면과 같은 하루 상세 파일로 그린다. 모두 경매만 쓴다.
 const FLSPAN = { 1: "하루", 7: "1주", 30: "1개월" }, FLP = { 30: "1개월", 90: "3개월", 180: "6개월", 365: "1년" }, FLBY = { amount: "거래대금", kg: "거래량" }, FLC = ["#1a7f56", "#e09000", "#6b4fc4", "#1597c4", "#c2478f"], FLREST = "#a3b1aa";
@@ -55,7 +55,7 @@ const flSeg = (act, L, v, name) => `<span class="seg" role="group" aria-label="$
 const flSparks = (B, x) => ({ ps: B.map((b) => { const k = Flow.sum(x.k, b.at); return k > 0 ? Flow.sum(x.a, b.at) / k : null; }), qs: B.map((b) => Flow.sum(x.k, b.at) || null) });
 const flMonth = (days, day) => Flow.buckets(days, shift(day, -29), false).filter((b) => b.to <= day);
 
-// ── 그림 1: 시장 지도. 넓이 = 거래대금(또는 거래량), 색 = 가격 변화 ──
+// ── 그림 1: 품목별 거래 현황. 넓이 = 거래대금(또는 거래량), 색 = 가격 변화 ──
 // h를 주면 그 높이로(홈), least는 따로 그릴 칸의 가장 작은 넓이(px²)
 function flMap(el, boxes, all, h0, least = 520) {
   const W = Math.floor(el.clientWidth), H = h0 || (W < 640 ? Math.round(W * 1.45) : Math.max(430, Math.min(620, Math.round(W * 0.6)))), k = parseFloat(getComputedStyle(document.body).fontSize) / 16, G = boxes.filter((b) => b.list.length).sort((a, b) => b.v - a.v), R = Flow.tiles(G, 0, 0, W, H), at = (x, y, w, h) => `style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${Math.max(1, w - 2).toFixed(1)}px;height:${Math.max(1, h - 2).toFixed(1)}px"`;
@@ -70,7 +70,7 @@ function flMap(el, boxes, all, h0, least = 520) {
 }
 // 작은 분류는 한 칸으로 모은다
 function flBoxes(groups, all, share = 0.03) { const few = groups.filter((g) => g.v / all < share); return [...groups.filter((g) => !few.includes(g)), ...(few.length ? [{ list: few, v: flSum(few.map((g) => g.v)) }] : [])]; }
-// 홈의 시장 지도. 홈이 이미 받은 값만 쓴다. 칸을 누르면 그 분류·품목의 흐름으로 간다
+// 홈의 품목별 거래 현황. 홈이 이미 받은 값만 쓴다. 칸을 누르면 그 분류·품목의 흐름으로 간다
 function flHome() {
   const el = $("#hmap"), phone = el.clientWidth < 640, wait = early(home.day); flTips = [];
   const rows = Object.entries(home.items).filter(([, v]) => !v.day && v.kg > 0).map(([i, v]) => ({ name: v.name, g: v.group, amount: v.amount, kg: v.kg, price: v.price, dp: v.skip ? null : v.same, dk: v.vol, why: v.skip || "", wait, to: { item: i } })), all = flSum(rows.map((r) => flNum(r)));
@@ -171,7 +171,7 @@ function drawFlowTop() {
   const rows = kids.map((x) => { const r = Flow.change(x, w, home.rule.amount), v = home.items[x.key]; return { ...r, ...(today && fits(v) && { dp: v.skip ? null : v.same, dk: v.vol, why: v.skip || "" }), ...flSparks(M30, x), wait, name: x.name, to: { item: x.key } }; }).filter((r) => r.kg > 0), all = flSum(rows.map((r) => flNum(r)));
   const total = { ...Flow.change(Flow.total(kids, n), w), price: null, ...(today && fits(b) && { amount: b.amount, kg: b.kg, da: b.chg?.amount ?? null, dk: b.chg?.kg ?? null }) };
   flHead({ all: D.days, days: live, day, w, trail: [["전국", {}], [flName(f.kind), {}]], title: `${flName(f.kind)} 시장 흐름`, total, dp: Flow.mean(rows), unit: "가격 변화(거래대금 가중)", updown: [...flUpdown(rows), "품목"], wait, how: flHow(today) });
-  flMapBox(`${flName(f.kind)} 품목 지도`, [{ list: rows, v: all }], all);
+  flMapBox(`${flName(f.kind)} 품목별 거래 현황`, [{ list: rows, v: all }], all);
   flFlow(D.days, flBars(kids, n, (x) => ({ item: x.key })), (B) => (X ? flIndex(X.v[f.kind], B) : Flow.index(kids, B)), X ? FLIX : "가격 지수", (v) => v.toFixed(1), w.now, X ? `${FLIX}와 ${FLBY[f.by]} 흐름` : `가격과 ${FLBY[f.by]} 흐름`, X ? flIndexNote(X) : FLNOTE);
   $("#flkids").innerHTML = `<div class="row"><h2>품목별 거래</h2><span class="sub">흐름은 최근 30일</span><span class="gap"></span>${goA(`?view=list&kind=${f.kind}`, "시세표로 보기")}</div>${flTable("i", rows, all, "품목")}`;
   return true;

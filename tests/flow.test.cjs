@@ -22,6 +22,10 @@ test("직거래 가격: 최소 가격으로 팔면 공판장에 낼 때와 같�
   near(r.net, 30120, 1e-6); A.deepEqual([r.gross, r.least, r.who, r.ret, r.price, r.missing], [34000, 37600, 44000, 52000, 44800, []]); near(r.left, 44800 * 0.94 - 5200); near(r.gain, r.left - 30120); r = D({ ...x, price: r.least }); A.ok(r.gain >= 0 && r.gain < 100);
   r = D({ ...x, ret: { p: 1700, u: "개" }, fee: null }); A.equal(r.ret, null); A.equal(r.price, r.least); A.deepEqual(r.missing, ["fee"]); A.equal(D({ ...x, ret: { p: 1700, u: "개" }, count: 10 }).ret, 17000); A.equal(D({ ...x, own: 20000 }).gross, 20000);
 });
+test("가격 추이: 세 값이 모두 있는 첫 주를 기준으로 삼는다", () => {
+  const { trend3: T } = require("../next/direct.js"), t = { from: "2026-12-07", a: [90, 100, null, 120], w: [null, 200, 210, 220], r: [300, 310, 320, 330] }; let x = T(t, 52);
+  A.deepEqual([x.base.d, x.base.a, x.rows.length, x.keys], ["2026-12-14", 100, 3, ["a", "w", "r"]]); A.equal(T(t, 3).base.d, "2026-12-14"); A.equal(T(t, 2), null, "경매가 한 주뿐이면 견주지 않는다"); x = T({ ...t, w: [null, null, null, null] }, 52); A.deepEqual([x.keys, x.base.d], [["a", "r"], "2026-12-07"]); A.equal(T({ ...t, w: [null, null, null, null], r: [null, null, null, null] }, 52), null);
+});
 test("주 묶음은 월요일부터", () => { const B = F.buckets(days, "2026-12-15", true); A.deepEqual(B.map((b) => [b.key, b.from, b.to, b.at.length]), [["2026-12-14", "2026-12-15", "2026-12-19", 5], ["2026-12-21", "2026-12-21", "2026-12-26", 6], ["2026-12-28", "2026-12-28", "2026-12-28", 1]]); });
 test("네모의 넓이는 값에 비례하고 상자를 빈틈없이 채운다", () => {
   const v = [50, 20, 12, 8, 5, 3, 1, 1], R = F.tiles(v.map((x) => ({ v: x })), 0, 0, 400, 300); A.equal(R.length, v.length); R.forEach(([x, y, w, h], i) => { near(w * h, (v[i] / 100) * 120000, 1e-6); A.ok(x >= -1e-9 && y >= -1e-9 && x + w <= 400.001 && y + h <= 300.001); });
