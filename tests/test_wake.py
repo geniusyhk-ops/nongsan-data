@@ -15,7 +15,7 @@ class Wake(unittest.TestCase):
                                       (T + "08:00", T + "07:40", None, False), (T + "08:00", T + "07:32", None, True), (T + "08:00", None, T + "07:55", False), (T + "08:00", None, T + "07:50", True), (T + "06:40", "2026-12-28T11:00", None, True)):
             self.assertEqual(w.due(at(now), pub and at(pub), tried and at(tried)), want, (now, pub, tried))
     def go(self, now, pub, code=0, **k):
-        w.tried, w.last = None, ""
+        w.tried, w.looked, w.last = None, None, ""
         with mock.patch.object(st, "now", lambda: at(now)), mock.patch.object(w.live, "read", return_value=pub and {"at": pub}, **k) as r, mock.patch.object(w.subprocess, "run") as run, mock.patch.dict(os.environ, DATA_URL="https://x/"): run.return_value.returncode = code; w.work(); return r.call_count, run.call_count
     def test_runs_once_and_rests_when_someone_else_just_published(self):
         self.assertEqual(self.go("2026-12-29T08:00", "2026-12-29T07:00"), (1, 1)); self.assertIn("코드 0", w.last); self.assertEqual(self.go("2026-12-29T08:00", "2026-12-29T07:50"), (1, 0)); self.assertEqual(self.go("2026-12-29T03:00", None), (0, 0))
@@ -28,5 +28,13 @@ class Wake(unittest.TestCase):
             get = lambda p: urllib.request.urlopen(f"http://127.0.0.1:{s.server_port}{p}").status
             self.assertEqual(get("/"), 200); self.assertFalse(done.wait(.3)); self.assertEqual(get("/wake"), 200); self.assertTrue(done.wait(3))
         s.shutdown(); s.server_close()
+    def test_cannot_be_used_to_hammer_storage_or_hold_connections(self):
+        self.go("2026-12-29T08:00", "2026-12-29T07:50")
+        with mock.patch.object(st, "now", lambda: at("2026-12-29T08:00:30")), mock.patch.object(w.live, "read") as r: w.work(); self.assertEqual(r.call_count, 0)
+        self.assertLessEqual(w.Page.timeout, 15); self.assertNotIn("Python", w.Page.sys_version)
+    def test_codes_that_look_like_paths_are_refused(self):
+        body = lambda cd: '{"response":{"header":{"resultCode":"0"},"body":{"totalCount":1,"items":{"item":[{"gds_mclsf_cd":"%s","corp_nm":"a/b"}]}}}}' % cd
+        self.assertEqual(st.parse_body(body("04"))[0], 1)
+        for bad in ("../../x", "a/b", "a\\\\b"): self.assertRaises(st.ApiError, st.parse_body, body(bad))
 
 if __name__ == "__main__": unittest.main()

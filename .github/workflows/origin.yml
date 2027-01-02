@@ -24,21 +24,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 170      # GitHub에서는 호출 하나에 4초쯤 걸린다. 일요일 30일치까지. 잠금(3시간)보다 짧게
     env:
-      DATAGO_KEY: ${{ secrets.DATAGO_KEY }}
-      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       R2_PRIVATE_BUCKET: ${{ vars.R2_PRIVATE_BUCKET }}
       R2_PUBLIC_BUCKET: ${{ vars.R2_PUBLIC_BUCKET }}
       DATA_URL: ${{ vars.DATA_URL }}
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v7
-        with: { ref: main }     # 정산정보 수집(04:17)이 방금 올린 것까지
+        with: { ref: main, persist-credentials: false }     # 정산정보 수집(04:17)이 방금 올린 것까지
       - uses: actions/setup-python@v7
         with: { python-version: "3.14" }
       - name: 실행
-        env:
+        env:                    # 키는 이 단계에만 준다
+          DATAGO_KEY: ${{ secrets.DATAGO_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           COMMAND: ${{ inputs.command || 'run' }}
           ARG: ${{ inputs.arg }}
         run: |

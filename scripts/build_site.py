@@ -38,8 +38,8 @@ def build(data, site, out):
     put(b"/next / 301\n/next/ / 301\n/next/index.html / 301\n", "_redirects")
     inline = {s for n in ("index.html", "404.html") for s in re.findall(r"<script>(.*?)</script>", (out / n).read_text(encoding="utf-8"), re.S)}; assert len(inline) == 2 and not any(re.search(r'\son[a-z]+="', p.read_text(encoding="utf-8")) for d in ("next", "journal") for p in (out / d).glob("*.js"))          # 틀에 적은 두 개만 실행된다. onclick 같은 속성은 막히므로 쓰지 않는다
     ok = " ".join(sorted("'sha256-" + base64.b64encode(hashlib.sha256(s.replace("\r\n", "\n").encode()).digest()).decode() + "'" for s in inline))
-    csp = f"default-src 'self'; connect-src 'self' {host}; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' {ok} 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
-    put(f"/*\n  Content-Security-Policy: {csp}\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n/fonts/*.woff2\n  Cache-Control: public, max-age=604800\nhttps://:project.pages.dev/*\n  X-Robots-Tag: noindex\n".encode(), "_headers")
+    csp = f"default-src 'self'; connect-src 'self' {host}; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' {ok} 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    put(f"/*\n  Content-Security-Policy: {csp}\n  X-Content-Type-Options: nosniff\n  Strict-Transport-Security: max-age=31536000\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()\n  Referrer-Policy: strict-origin-when-cross-origin\n/fonts/*.woff2\n  Cache-Control: public, max-age=604800\nhttps://:project.pages.dev/*\n  X-Robots-Tag: noindex\n".encode(), "_headers")
     put(f"User-agent: *\nAllow: /\nDisallow: /*?*item=\nDisallow: /*?*view=\nSitemap: {site}sitemap.xml\n".encode(), "robots.txt")
     return out
 

@@ -9,3 +9,8 @@ test("브라우저 기록(ship_log): 고른 규격을 지키고 가격순으로 
 test("두 번 가져오면 이미 있는 출하로 알린다", () => { const a = L.ships(list, { variety: "설향" }), r = L.report(list, L.ships(list, { variety: "설향" }), a); A.equal(r.dup.length, 4); });
 test("줄이 하나라도 달라지면 같다고 하지 않는다", () => { const S = L.ships(list, {}); S[0].rows[0].price += 1; A.equal(L.verify(list, S).same, false); const U = L.ships(list, {}); U[0].auctionDate = "2026-12-09"; A.equal(L.verify(list, U).same, false); });
 test("다른 표는 가락공판장 기록으로 보지 않는다", () => A.equal(L.fromTable([["날짜", "법인", "상자", "단가"], ["2026-12-11", "가", 1, 2]]), null));
+
+test("꾸며 만든 백업의 번호·단위 칸은 태그가 되지 못하고, 가리키는 관계는 그대로다", () => {
+  const J = require("../journal/model.js"), X = '"><img src=x onerror=1>', s = J.blank({ shipDate: "2026-12-22", auctionDate: "2026-12-23", itemName: "딸기", memo: X, rows: [J.blankRow({ wt: 2, unit: "kg" + X, boxes: 1, price: 1000, house: "h" + X })], houses: ["h" + X] }); s.id += X;
+  const r = J.inspect(JSON.parse(JSON.stringify(J.pack({ ships: [s], houses: [{ id: "h" + X, name: X }] }, {}, "t")))), o = r.data.ships[0]; A.deepEqual(r.error, []); A.ok(!/[<>"']/.test(o.id + o.rows[0].unit + o.houses[0] + o.rows[0].house)); A.equal(o.houses[0], r.data.houses[0].id); A.equal(o.memo, X);
+});

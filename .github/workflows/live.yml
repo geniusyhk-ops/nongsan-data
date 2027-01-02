@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 25         # 다음 차례와 겹치지 않게
     steps:
       - uses: actions/checkout@v7
+        with: { persist-credentials: false }
       - uses: actions/setup-python@v7
         with: { python-version: "3.14" }
       - run: python scripts/live.py

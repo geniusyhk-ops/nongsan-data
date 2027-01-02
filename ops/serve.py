@@ -18,6 +18,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         if r is None: return self.send_error(400)
         b = gzip.compress(json.dumps(r, ensure_ascii=False, separators=(",", ":")).encode(), 5); self.send_response(200); self.send_header("Content-Type", "application/json; charset=utf-8"); self.send_header("Content-Encoding", "gzip"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
+        if self.headers.get("Host", "").split(":")[0] not in ("127.0.0.1", "localhost"): return self.send_error(403)          # 다른 이름으로 이 컴퓨터를 가리키게 해 파일을 읽는 것을 막는다
         if urllib.parse.urlsplit(self.path).path == "/local/trades": return self.local_trades()
         p = Path(self.translate_path(self.path))
         if any(x.startswith(".") for x in p.relative_to(ROOT).parts if p.is_relative_to(ROOT)): return self.send_error(404)

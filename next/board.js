@@ -36,7 +36,7 @@ function drawPrices() {
 }
 function drawGroups() {
   const kg = groupBy === "kg"; put("#mhead", `<h2>품목별 거래 현황</h2><span class="sub">칸이 클수록 ${kg ? "거래량" : "거래대금"}이 많음 · 색은 가격 변화</span><span class="gap"></span><span class="seg" role="group" aria-label="지도·분류·흐름 표시 기준">${[["amount", "거래대금"], ["kg", "거래량"]].map(([k, t]) => btn(t, "groupby", k, "leg", `aria-pressed="${groupBy === k}"`)).join("")}</span>`);
-  put("#groups", `<h3>분류별 거래 현황 <small>직전 거래일 대비</small></h3><div class="grows">${home.board.groups.map((g) => goA(`?view=list&kind=${g.key}`, `<b>${g.name}${g.day ? ` <small>${md(g.day)}</small>` : ""}</b><span class="gn">${g.items}개 품목 ${g.chg?.items ? `<small>${tone(g.chg.items, Math.abs(g.chg.items))}</small>` : ""}</span><strong>${kg ? ton(g.kg) : eok(g.amount)}</strong><span>${early(home.day) && !g.day ? later : tone(g.chg?.[groupBy] ?? null)}</span>`, "", `aria-label="${g.name} ${g.items}개 품목 ${kg ? ton(g.kg) : eok(g.amount)} 목록 보기"`)).join("")}</div>`);
+  put("#groups", `<h3>분류별 거래 현황 <small>직전 거래일 대비</small></h3><div class="grows">${home.board.groups.map((g) => goA(`?view=list&kind=${g.key}`, `<b>${esc(g.name)}${g.day ? ` <small>${md(g.day)}</small>` : ""}</b><span class="gn">${g.items}개 품목 ${g.chg?.items ? `<small>${tone(g.chg.items, Math.abs(g.chg.items))}</small>` : ""}</span><strong>${kg ? ton(g.kg) : eok(g.amount)}</strong><span>${early(home.day) && !g.day ? later : tone(g.chg?.[groupBy] ?? null)}</span>`, "", `aria-label="${esc(g.name)} ${g.items}개 품목 ${kg ? ton(g.kg) : eok(g.amount)} 목록 보기"`)).join("")}</div>`);
   if ($("#hmap").clientWidth) { flHome(); flNation(); }          // 미리 만드는 쪽에서는 폭이 없어 비워 둔다
 }
 function drawUpdown() {

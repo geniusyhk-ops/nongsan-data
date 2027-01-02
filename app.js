@@ -36,7 +36,8 @@ function get(k) {
       fetch("data/" + k + ".json")
         .then((r) => {
           if (!r.ok) throw Error(k);
-          return r.json();
+          // 이름을 화면 여러 곳에 그대로 넣으므로 읽을 때 태그가 될 글자를 지운다
+          return r.text().then((t) => JSON.parse(t, (_, v) => (typeof v === "string" ? v.replace(/[<>"']/g, "") : v)));
         })
         .catch((e) => {
           cache.delete(k);

@@ -1,6 +1,6 @@
 """원본 저장소 공통 부분: 위치, 상태 이름, API 호출, 원자적 저장, 원본 읽기.
 저장 위치는 저장소 밖 ~/nongsan-storage (환경변수 NONGSAN_STORAGE로 바꿀 수 있음). 원본은 Git에 올리지 않는다."""
-import collections, datetime, gzip, hashlib, http.client, json, os, shutil, time, urllib.error, urllib.parse, urllib.request
+import collections, datetime, gzip, hashlib, http.client, json, os, re, shutil, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -75,7 +75,10 @@ def parse_body(text):
         raise ApiError("totalCount 없음")
     it = (body.get("items") or {})
     it = it.get("item") if isinstance(it, dict) else it
-    return int(body["totalCount"]), [it] if isinstance(it, dict) else (it or [])
+    rows = [it] if isinstance(it, dict) else (it or [])
+    # 코드값은 파일 이름이 된다. 다른 폴더를 가리키는 글자가 있으면 받지 않는다
+    if any(k.endswith("_cd") and re.search(r"[/\\\0]|\.\.", str(v)) for x in rows for k, v in x.items()): raise ApiError("코드값에 경로 글자가 있음")
+    return int(body["totalCount"]), rows
 
 def note_limit(source, code, headers, body):
     """한도 응답의 머리글과 본문을 남긴다. 429의 원인을 짐작하지 않고 실제 응답으로 확인하려는 것이다. 주소와 키는 적지 않는다."""

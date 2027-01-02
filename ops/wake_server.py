@@ -8,7 +8,7 @@ import live, origin_store as st
 
 WINDOWS = (("06:35", "11:40"), ("14:00", "14:40"))          # live.yml과 같은 때
 EVERY, RETRY = 28, 9                                      # 분. 앞 공개에서 이만큼 지나면 다시 받고, 실패했으면 다음에 깨울 때 다시 한다
-busy, tried, last = threading.Lock(), None, "아직 없음"
+busy, tried, looked, last = threading.Lock(), None, None, "아직 없음"
 
 def due(now, published, tried):
     """지금 받을지. published = 오늘 자료를 마지막으로 공개한 때(없으면 None), tried = 이 서버가 마지막으로 시작한 때"""
@@ -17,11 +17,12 @@ def due(now, published, tried):
 
 def work():
     """한 번에 하나만"""
-    global tried, last
+    global tried, looked, last
     if not busy.acquire(blocking=False): return
     try:
         now = st.now()
-        if not due(now, None, tried): return               # 받을 때가 아니면 자료 주소도 부르지 않는다
+        if not due(now, None, tried) or looked and now - looked < datetime.timedelta(minutes=1): return               # 받을 때가 아니거나 방금 봤으면 자료 주소도 부르지 않는다(누가 /wake를 계속 불러도 1분에 한 번)
+        looked = now
         o = live.read(os.environ["DATA_URL"], f"live/now.json?t={now:%H%M%S}"); at = datetime.datetime.fromisoformat(o["at"]).replace(tzinfo=now.tzinfo) if o else None
         if not due(now, at, tried): return
         tried = now; code = subprocess.run([sys.executable, "-X", "utf8", str(CODE / "scripts" / "live.py")], timeout=1380).returncode; last = f"{now:%m-%d %H:%M} 시작, 끝난 코드 {code}"
@@ -29,8 +30,10 @@ def work():
     finally: busy.release(); print(last, flush=True)
 
 class Page(http.server.BaseHTTPRequestHandler):
+    timeout = 10                                           # 요청을 끝내지 않고 연결만 붙잡는 것을 끊는다
+    server_version, sys_version = "nongsan", ""
     def do_GET(self):
-        if self.path == "/wake": threading.Thread(target=work).start()
+        if self.path == "/wake" and not busy.locked(): threading.Thread(target=work).start()
         body = f"{'받는 중' if busy.locked() else '쉬는 중'}. 마지막 수집: {last}\n".encode(); self.send_response(200); self.send_header("Content-Type", "text/plain; charset=utf-8"); self.send_header("X-Robots-Tag", "noindex"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
     def log_message(self, *a): pass
 
