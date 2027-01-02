@@ -114,8 +114,8 @@ def build(rows, root, today, old=None):
         if ret and auc and auc["to"] >= since:
             at = (datetime.date.fromisoformat(auc["to"]) - datetime.timedelta(30)).isoformat(); ago = auction({d: x for d, x in days.items() if d <= at})
             if ago and ago["to"] >= (datetime.date.fromisoformat(at) - datetime.timedelta(FRESH)).isoformat(): auc["m"] = ago["p"]
-            t = weekly(days, {s: x for s, x in old.get(id_of(key), {}).items() if s in ("ret", "who") and x["u"] == (best.get((key, s)) or x)["u"]})
-            out.append({"id": id_of(key), "name": name, "g": build_home.group_of(item), "auc": auc, "ret": ret, "who": (w := best.get((key, "who"))), "box": box[key, "who"] if w and w["u"] == "kg" else 10, **({"t": t} if t else {})})
+            t = weekly(days, had := {s: x for s, x in old.get(id_of(key), {}).items() if s in ("ret", "who") and x["u"] == (best.get((key, s)) or x)["u"]})
+            out.append({"id": id_of(key), "name": name, "g": build_home.group_of(item), "auc": auc, "ret": ret, "who": (w := best.get((key, "who"))), "box": box[key, "who"] if w and w["u"] == "kg" else 10, **({"t": {**t, "u": {s[0]: x["u"] for s, x in had.items()}}} if t else {})})
     return {"rows": out}, old
 
 def update(root=None):

@@ -70,10 +70,10 @@ function info(site) {
   return out;
 }
 
-// 시장 쪽 아래에 붙이는 최근 거래일별 표. 하루치만 보여 주는 화면과 달리 쉬는 날에도 내용이 남는다
+// 시장 쪽 아래에 붙이는 최근 거래일별 표. 하루치만 보여 주는 화면과 달리 쉬는 날에도 내용이 남는다. 품목 쪽은 그날 거래된 시장만 연결하므로, 쪽이 있는 품목은 여기서 모두 연결한다
 function marketExtra(m, sums, home, ix) {
-  const days = Object.entries(sums.days).sort().reverse(), won = (a) => (a >= 1e8 ? (a / 1e8).toFixed(1) + "억원" : Math.round(a / 1e4).toLocaleString("ko") + "만원"), ton = (k) => (k / 1000).toLocaleString("ko", { maximumFractionDigits: 1 }) + "톤", top = Object.entries(sums.items).sort((a, b) => b[1] - a[1]).slice(0, 10), all = days.reduce((a, [, x]) => a + x.a, 0), dow = (d) => "일월화수목금토"[new Date(d).getUTCDay()], n = esc(ix.market_names[m]);
-  return { html: (link) => `<div id="extra" data-built="${home.built}"><section style="margin-top:12px"><h2>${n} 최근 ${days.length}거래일</h2><p class="sub">자주 거래되는 농산물의 경매만 더한 값입니다.</p><div class="scroll"><table class="tight"><thead><tr><th>거래일<th class="n">경매금액<th class="n">거래량<th class="n">건수</tr></thead><tbody>${days.map(([d, x]) => `<tr><td><time datetime="${d}">${+d.slice(5, 7)}/${+d.slice(8)}(${dow(d)})</time><td class="n">${won(x.a)}<td class="n">${ton(x.kg)}<td class="n">${x.n.toLocaleString("ko")}</tr>`).join("")}</tbody></table></div><h3 style="margin-top:12px">이 기간에 많이 거래된 품목</h3><p>${top.map(([i, a]) => `${link(i, m)} ${((a / all) * 100).toFixed(1)}%`).join(", ")} <span class="sub">(경매금액 비중)</span></p></section></div>` };
+  const days = Object.entries(sums.days).sort().reverse(), won = (a) => (a >= 1e8 ? (a / 1e8).toFixed(1) + "억원" : Math.round(a / 1e4).toLocaleString("ko") + "만원"), ton = (k) => (k / 1000).toLocaleString("ko", { maximumFractionDigits: 1 }) + "톤", top = Object.entries(sums.items).sort((a, b) => b[1] - a[1]), all = days.reduce((a, [, x]) => a + x.a, 0), dow = (d) => "일월화수목금토"[new Date(d).getUTCDay()], n = esc(ix.market_names[m]);
+  return { html: (link, known) => `<div id="extra" data-built="${home.built}"><section style="margin-top:12px"><h2>${n} 최근 ${days.length}거래일</h2><p class="sub">자주 거래되는 농산물의 경매만 더한 값입니다.</p><div class="scroll"><table class="tight"><thead><tr><th>거래일<th class="n">경매금액<th class="n">거래량<th class="n">건수</tr></thead><tbody>${days.map(([d, x]) => `<tr><td><time datetime="${d}">${+d.slice(5, 7)}/${+d.slice(8)}(${dow(d)})</time><td class="n">${won(x.a)}<td class="n">${ton(x.kg)}<td class="n">${x.n.toLocaleString("ko")}</tr>`).join("")}</tbody></table></div><h3 style="margin-top:12px">이 기간에 많이 거래된 품목</h3><p>${top.filter(([i], k) => k < 10 || known.has(`item/${i}/market/${m}/`)).map(([i, a]) => `${link(i, m)} ${((a / all) * 100).toFixed(1)}%`).join(", ")} <span class="sub">(경매금액 비중)</span></p></section></div>` };
 }
 
 async function build(o) {
@@ -104,7 +104,7 @@ async function build(o) {
     html = links(fill(html, h)); if (extra) html = html.replace('<div id="item" hidden>', () => extra + '<div id="item" hidden>'); write(url, head(html, { title: p.title, desc: p.desc, url, site: o.site, crumbs: crumbsOf(url, p) }));
   };
   const link = (i, m) => { const n = esc(ix.items[i].name), u = [`item/${i}/market/${m}/`, `item/${i}/`].find((x) => known.has(x)); return u ? `<a href="${u}">${n}</a>` : n; };
-  emit(""); for (const u of views.filter((x) => !x.startsWith("item/"))) emit(u, u.startsWith("market/") ? marketExtra(u.split("/")[1], sums[u.split("/")[1]], home, ix).html(link) : "");
+  emit(""); for (const u of views.filter((x) => !x.startsWith("item/"))) emit(u, u.startsWith("market/") ? marketExtra(u.split("/")[1], sums[u.split("/")[1]], home, ix).html(link, known) : "");
   const byItem = new Map(); for (const u of views) if (u.startsWith("item/")) { const i = u.split("/")[1]; byItem.set(i, [...(byItem.get(i) || []), u]); }
   await pool(byItem, 4, async ([i, urls]) => {
     const D = daysOf(i), m = raw.get(i); await pool(D.filter((d) => !m.has(d)), 12, async (d) => m.set(d, await get(file(i, d)))); const long = Object.assign({}, ...(await Promise.all(Object.entries(ix.items[i].h || {}).map(([y, v]) => get(`h/${i}/${y}.${v}.json`)))));
